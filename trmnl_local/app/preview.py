@@ -5,6 +5,7 @@ import html
 import io
 import logging
 from collections.abc import Awaitable, Callable
+from urllib.parse import quote
 from datetime import datetime
 
 from aiohttp import web
@@ -74,13 +75,12 @@ def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[],
             if info.get("error"):
                 parts.append(f"<p class=error>Last render failed: {html.escape(info['error'])}</p>")
             if latest:
-                parts.append(f'<img src="image/{html.escape(view, quote=True)}?{latest[0]}" alt="{name}">')
+                parts.append(f'<img src="image/{quote(view, safe="")}?{latest[0]}" alt="{name}">')
             parts.append("</div>")
         parts.append("<h2>Devices</h2><table><tr><th>Device</th><th>Last seen</th><th>View</th>"
                      "<th>Battery</th></tr>")
-        names = views()
         for d in store.devices():
-            view = names[d.view_index % len(names)] if names else "—"
+            view = d.shown or "—"
             battery = d.headers.get("Percent-Charged")
             parts.append(f"<tr><td>{html.escape(d.friendly_id)}</td><td>{_time(d.last_request)}</td>"
                          f"<td>{html.escape(view)}</td><td>{html.escape(battery) + ' %' if battery else '—'}"

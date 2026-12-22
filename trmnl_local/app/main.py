@@ -14,7 +14,7 @@ from .entities import build_entities
 from .ha import HaClient, HaError
 from .protocol import create_app
 from .renderer import Renderer
-from .night import rendering_paused
+from .night import render_lead, rendering_paused
 from .preview import create_preview_app
 from .store import DeviceStore
 
@@ -24,18 +24,36 @@ PORT = 8099
 PREVIEW_PORT = 8098  # ingress (HA's sidebar)
 
 
-async def repost_entities(store: DeviceStore, ha) -> None:
-    """Re-sends each device's last report, so its entities come back soon after HA restarts."""
-    for device in store.devices():
-        if not device.headers or not device.last_request:
-            continue
-        seen = datetime.fromtimestamp(device.last_request, timezone.utc).isoformat()
+class EntityReposter:
+    """Re-sends each device's last report, so its entities come back soon after HA restarts.
+    Warns once while HA can't be reached, not every cycle."""
+
+    def __init__(self, store: DeviceStore, ha) -> None:
+        self.store, self.ha = store, ha
+        self._failing = False
+
+    async def run(self) -> None:
         try:
-            for entity_id, value, attributes in build_entities(device.friendly_id, device.headers, seen):
-                await ha.set_state(entity_id, value, attributes)
+            for device in self.store.devices():
+                if not device.headers or not device.last_request:
+                    continue
+                seen = datetime.fromtimestamp(device.last_request, timezone.utc).isoformat()
+                for entity_id, value, attributes in build_entities(device.friendly_id, device.headers,
+                                                                   seen):
+                    await self.ha.set_state(entity_id, value, attributes)
         except Exception as err:
-            log.warning("Could not re-send the TRMNL entities (%s)", type(err).__name__)
+            if not self._failing:
+                log.warning("Could not re-send the TRMNL entities (%s); will keep trying",
+                            type(err).__name__)
+            self._failing = True
             return
+        if self._failing:
+            log.info("Re-sending the TRMNL entities works again")
+        self._failing = False
+
+
+async def repost_entities(store: DeviceStore, ha) -> None:
+    await EntityReposter(store, ha).run()
 
 
 RENDER_EVENT = "trmnl_render"
@@ -100,13 +118,16 @@ async def run() -> None:
         if views:
             log.info("Views from options: %s", views)
 
+        reposter = EntityReposter(store, ha)
+
         async def before_cycle() -> None:
             if not settings.views:  # follow the dashboard's views as the owner edits it
                 await refresh_views(ha, settings.dashboard, views)
-            await repost_entities(store, ha)
+            await reposter.run()
 
         def paused() -> bool:
-            return rendering_paused(datetime.now().astimezone(), settings.night_start, settings.night_end)
+            return rendering_paused(datetime.now().astimezone(), settings.night_start, settings.night_end,
+                                    render_lead(settings.render_seconds))
 
         renderer = Renderer(settings, cache)
         await renderer.start()

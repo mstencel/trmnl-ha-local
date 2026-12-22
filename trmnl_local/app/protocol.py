@@ -74,8 +74,8 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
                                   "friendly_id": device.friendly_id, "image_url": "",
                                   "message": "Paired"})
 
-    async def push_entities(device: Device, headers: dict[str, str]) -> None:
-        now_iso = datetime.now(timezone.utc).isoformat()
+    async def push_entities(device: Device, headers: dict[str, str], now: float) -> None:
+        now_iso = datetime.fromtimestamp(now, timezone.utc).isoformat()  # = what the re-send uses
         try:
             for entity_id, value, attributes in build_entities(device.friendly_id, headers, now_iso):
                 await ha.set_state(entity_id, value, attributes)
@@ -130,11 +130,13 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
                 refresh_minutes = min(MAX_REFRESH_MINUTES, max(1, round(helper_minutes)))
         except (TypeError, ValueError):
             pass
-        direction = tap_direction(device, update_source, special_function, now, refresh_minutes)
+        other_function = special_function not in (None, "rewind")  # e.g. Identify from the menu
+        direction = (None if other_function else
+                     tap_direction(device, update_source, special_function, now, refresh_minutes))
         if night_end and update_source in TAP_SOURCES and direction is None:
             direction = "next"  # a tap after hours asleep shows fresh values of the current view
 
-        if night_end and not tapped:
+        if (night_end and not tapped) or other_function:
             index = device.view_index % len(names) if names else 0
         else:
             index = choose_view(device, len(names), update_source, special_function, now,
@@ -152,6 +154,8 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
             shown = settings.night_view
         if picked and (picked in names or picked == settings.night_view):
             shown = picked  # picked by a Home Assistant helper
+        device.shown = shown or ""
+        store.save(device)
         if night_end and tapped and shown and render_now:
             # Nothing is rendered at night: take a fresh one for the tap, but don't keep the device
             # waiting; if it takes too long, the cached image goes now and the render finishes later
@@ -194,7 +198,7 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         }
         if special_function == "rewind":
             body["action"] = "guest_mode"
-        spawn(push_entities(device, dict(request.headers)))
+        spawn(push_entities(device, dict(request.headers), now))
         if direction:
             spawn(fire_tap(device, direction, shown))
         return web.json_response(body)

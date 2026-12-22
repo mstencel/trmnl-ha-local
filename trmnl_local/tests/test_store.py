@@ -105,3 +105,18 @@ def test_loads_store_written_before_headers_existed(path):
         json.dump([{"mac": "AA:BB", "api_key": "k", "friendly_id": "ABCDEF",
                     "view_index": 0, "view_since": 0.0, "last_request": 0.0}], f)
     assert DeviceStore(path).get("AA:BB").headers == {}
+
+
+
+def test_unknown_fields_from_a_newer_version_are_ignored(path):
+    with open(path, "w") as f:
+        json.dump([{"mac": "AA:BB", "api_key": "k", "friendly_id": "ABCDEF", "from_the_future": 1}], f)
+    assert DeviceStore(path).get("AA:BB").api_key == "k"
+
+
+def test_corrupt_file_starts_empty_and_is_kept_aside(path):
+    with open(path, "w") as f:
+        f.write("{ not json")
+    store = DeviceStore(path)
+    assert store.devices() == []
+    assert open(path + ".corrupt").read() == "{ not json"

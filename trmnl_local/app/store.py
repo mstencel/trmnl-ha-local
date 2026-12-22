@@ -4,8 +4,12 @@ import dataclasses
 import hmac
 import json
 import os
+import logging
 import secrets
+import shutil
 from dataclasses import dataclass, field
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -18,19 +22,28 @@ class Device:
     last_request: float = 0.0  # epoch s of the last /api/display
     headers: dict[str, str] = field(default_factory=dict)  # its last report (battery, Wi-Fi, ...)
     refresh_seconds: int = 0  # the daytime refresh it was last given; 0 = not known yet
+    shown: str = ""  # the view it was last sent
 
 
 class DeviceStore:
     def __init__(self, path: str) -> None:
         self._path = path
         self._devices: dict[str, Device] = {}
+        known = {f.name for f in dataclasses.fields(Device)}
         try:
             with open(path, encoding="utf-8") as f:
-                for raw in json.load(f):
-                    device = Device(**raw)
-                    self._devices[device.mac] = device
+                records = json.load(f)
+            for raw in records:  # fields from another version are ignored
+                device = Device(**{k: v for k, v in raw.items() if k in known})
+                self._devices[device.mac] = device
         except FileNotFoundError:
             pass
+        except (ValueError, TypeError, AttributeError):
+            # Don't let a damaged file stop the add-on: keep it aside and start with no devices
+            shutil.copyfile(path, path + ".corrupt")
+            self._devices = {}
+            log.error("%s is damaged; kept it as %s.corrupt and started with no paired devices. "
+                      "Turn pairing_mode on to reconnect your device.", path, path)
 
     def devices(self) -> list[Device]:
         return list(self._devices.values())

@@ -41,3 +41,18 @@ def test_rendering_pauses_at_night_and_resumes_before_morning():
     assert not rendering_paused(at(5, 56), "22:00", "06:00")    # fresh images for the 06:00 wake
     assert not rendering_paused(at(12, 0), "22:00", "06:00")
     assert not rendering_paused(at(23, 0), "", "06:00")
+
+
+
+def test_rendering_resumes_a_full_cycle_before_morning():
+    from datetime import timedelta
+    lead = timedelta(minutes=16)   # render_seconds 900 + a minute
+    assert rendering_paused(at(5, 43), "22:00", "06:00", lead)
+    assert not rendering_paused(at(5, 45), "22:00", "06:00", lead)
+
+
+def test_render_lead_is_at_least_five_minutes_and_covers_a_cycle():
+    from datetime import timedelta
+    from app.night import render_lead
+    assert render_lead(60) == timedelta(minutes=5)
+    assert render_lead(900) == timedelta(seconds=960)

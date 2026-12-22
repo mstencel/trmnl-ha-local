@@ -30,7 +30,13 @@ def night_until(local_now: datetime, start: str, end: str) -> datetime | None:
 RENDER_LEAD = timedelta(minutes=5)
 
 
-def rendering_paused(local_now: datetime, start: str, end: str) -> bool:
-    """No screenshots at night; they resume RENDER_LEAD before night_end for the morning wake."""
+def render_lead(render_seconds: int) -> timedelta:
+    """How long before morning screenshots resume: at least one full cycle, so the wake at
+    night_end gets fresh images."""
+    return max(RENDER_LEAD, timedelta(seconds=render_seconds + 60))
+
+
+def rendering_paused(local_now: datetime, start: str, end: str, lead: timedelta = RENDER_LEAD) -> bool:
+    """No screenshots at night; they resume `lead` before night_end for the morning wake."""
     return (night_until(local_now, start, end) is not None
-            and night_until(local_now + RENDER_LEAD, start, end) is not None)
+            and night_until(local_now + lead, start, end) is not None)

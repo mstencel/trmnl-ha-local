@@ -14,13 +14,15 @@ def make_client(tmp_path, aiohttp_client):
         store = DeviceStore(str(tmp_path / "d.json"))
         d = store.pair("AA:BB")
         d.headers = {"Percent-Charged": "81"}
+        d.shown = "home"
         d.last_request = 1_800_000_000.0
         store.save(d)
         client_rendered = []
 
         async def render(views):
             client_rendered.extend(views)
-        app = create_preview_app(store, cache, lambda: ["home", "<b>x</b>"],
+        cache.put("a?b", encode_for_device(text_screen("odd")))
+        app = create_preview_app(store, cache, lambda: ["home", "<b>x</b>", "a?b"],
                                  lambda: stats or {}, allowed_ips=allowed, orientation=orientation,
                                  render=render, pending=lambda: pending or set())
         client = await aiohttp_client(app)
@@ -93,7 +95,7 @@ async def test_render_all_button(make_client):
     client, _ = await make_client()
     await client.post("/render", data={}, allow_redirects=False)
     await settle()
-    assert client.rendered == ["home", "<b>x</b>"]
+    assert client.rendered == ["home", "<b>x</b>", "a?b"]
 
 
 async def test_render_unknown_view_is_400(make_client):
@@ -113,3 +115,17 @@ async def test_page_has_buttons_and_refreshes_while_rendering(make_client):
 async def test_render_refused_outside_ingress(make_client):
     client, _ = await make_client(allowed=("172.30.32.2",))
     assert (await client.post("/render", data={})).status == 403
+
+
+
+async def test_device_table_shows_what_the_device_was_shown(make_client):
+    client, _ = await make_client()
+    html = await (await client.get("/")).text()
+    assert "<td>home</td>" in html
+
+
+async def test_image_links_are_url_encoded(make_client):
+    client, _ = await make_client()
+    html = await (await client.get("/")).text()
+    assert 'src="image/a%3Fb?' in html
+    assert (await client.get("/image/a%3Fb")).status == 200

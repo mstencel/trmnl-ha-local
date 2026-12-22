@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.1
+
+- With `render_seconds` above 5 minutes, screenshots now resume early enough that the morning
+  wake gets fresh images, not the ones from the night before.
+- "Last seen" is recorded once per check-in (it was recorded twice).
+- The preview's device table shows the view the device was actually sent.
+- Preview images work for view paths with special characters.
+- Other menu actions on the device (Identify, Send to Me, …) no longer move to the next view.
+- A damaged device file no longer stops the add-on: it is kept aside as `devices.json.corrupt`
+  and the add-on starts without paired devices. Files from newer versions load too.
+- While Home Assistant can't be reached, the log warns once instead of every minute.
+
 ## 0.7.0
 
 - **Render now** buttons in the TRMNL sidebar (per view, and for all views). The page shows

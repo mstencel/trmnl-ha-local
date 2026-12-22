@@ -530,3 +530,31 @@ async def test_absurd_refresh_helper_values_are_clamped(night_env):
         e.ha.entity_states["input_number.r"] = value
         body, _ = await e.show()
         assert body["refresh_rate"] == expected, value
+
+
+
+# --- review minors -------------------------------------------------------------------------
+
+
+async def test_last_seen_is_the_check_in_time(night_env):
+    e = await night_env(hour=12)
+    friendly = e.store.get(MAC).friendly_id.lower()
+    await e.show(**{"Percent-Charged": "50"})
+    await settle()
+    expected = datetime.fromtimestamp(e.now[0], timezone.utc).isoformat()
+    assert e.ha.states[f"sensor.trmnl_{friendly}_last_seen"] == expected
+
+
+async def test_device_remembers_what_it_was_shown(night_env):
+    e = await night_env(hour=12, view_entity="input_select.v")
+    e.ha.entity_states["input_select.v"] = "night"
+    await e.show(**{"Update-Source": "timer"})
+    assert e.store.get(MAC).shown == "night"
+
+
+async def test_other_menu_functions_keep_the_view(night_env):
+    e = await night_env(hour=12)
+    body, png = await e.show(**{"Update-Source": "button", "special_function": "identify"})
+    assert png.getpixel((10, 10)) == 255                     # still home
+    await settle()
+    assert e.ha.events == []

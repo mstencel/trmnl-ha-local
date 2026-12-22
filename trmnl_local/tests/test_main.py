@@ -165,3 +165,22 @@ async def test_listener_reconnects_after_errors():
         await asyncio.sleep(0)
     task.cancel()
     assert seen and seen[0] == {"view": "home"} and ha.connects >= 2
+
+
+
+async def test_repost_warns_once_while_ha_is_down(tmp_path, caplog):
+    from app.main import EntityReposter
+    from app.store import DeviceStore
+
+    class DownHa:
+        async def set_state(self, *args):
+            raise ConnectionError("down")
+
+    store = DeviceStore(str(tmp_path / "d.json"))
+    d = store.pair("AA:BB")
+    d.headers, d.last_request = {"RSSI": "-60"}, 1.0
+    store.save(d)
+    reposter = EntityReposter(store, DownHa())
+    await reposter.run()
+    await reposter.run()
+    assert caplog.text.count("Could not re-send") == 1
