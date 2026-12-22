@@ -185,7 +185,8 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
             footer = " · ".join(notes) or None
             filename = cache.put(ANNOTATED_VIEW,
                                  annotate(cache.by_filename(filename), footer=footer, corner=corner,
-                                          orientation=settings.orientation))
+                                          orientation=settings.orientation,
+                                          corner_position=settings.updated_position))
 
         body = {
             "status": 0,

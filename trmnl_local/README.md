@@ -38,6 +38,7 @@ your dashboard's views and serves them to the device on your network. Nothing le
 | `refresh_minutes_charging` | 0 | How often the device wakes while on USB power; 0 = same as `refresh_minutes` |
 | `low_battery_percent` | 15 | Below this charge the screen shows "Battery 12 % — please charge"; 0 = never |
 | `show_updated` | off | Show "Updated HH:MM" in the bottom-right corner. The screen then redraws on every wake, which costs some battery |
+| `updated_position` | bottom_right | Corner for the "Updated" label: `bottom_right`, `bottom_left`, `top_right`, `top_left` |
 | `settle_seconds` | 1.5 | Wait after the page loads before the screenshot; raise it for cards that draw late |
 | `view_entity` | — | A helper (e.g. `input_select.trmnl_view`) whose state, when it names a view, picks the view |
 | `refresh_entity` | — | A helper (e.g. `input_number.trmnl_refresh`) whose number (> 0) sets the daytime refresh in minutes |

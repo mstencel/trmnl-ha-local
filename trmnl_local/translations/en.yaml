@@ -47,6 +47,9 @@ configuration:
   orientation:
     name: Orientation
     description: How the screen hangs. In portrait the dashboard is laid out tall. If the picture is upside down, pick the _flipped variant.
+  updated_position:
+    name: Update time position
+    description: Which corner the "Updated HH:MM" label goes in, as the screen hangs.
   theme:
     name: Theme
     description: An HA theme to render the dashboard with; a light, high-contrast theme suits e-ink best.

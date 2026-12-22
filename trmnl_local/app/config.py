@@ -5,6 +5,7 @@ import json
 from urllib.parse import urlsplit
 
 ORIENTATIONS = ("landscape", "portrait", "landscape_flipped", "portrait_flipped")
+CORNERS = ("bottom_right", "bottom_left", "top_right", "top_left")
 from dataclasses import dataclass, field
 
 
@@ -25,6 +26,7 @@ class Settings:
     refresh_minutes_charging: int = 0  # 0 = same as refresh_minutes
     low_battery_percent: int = 15  # 0 = no warning on the screen
     show_updated: bool = False  # "Updated HH:MM" in a corner; redraws the screen on every wake
+    updated_position: str = "bottom_right"  # which corner, as the screen hangs
     settle_seconds: float = 1.5  # wait after the page loads, for cards that draw late
     view_entity: str = ""  # an entity whose state, if it names a view, picks the view shown
     refresh_entity: str = ""  # an entity whose number (> 0) sets the daytime refresh in minutes
@@ -46,6 +48,8 @@ def load_settings(path: str = "/data/options.json") -> Settings:
     values = {k: v for k, v in raw.items() if k in known}
     if values.get("orientation") not in ORIENTATIONS:
         values.pop("orientation", None)
+    if values.get("updated_position") not in CORNERS:
+        values.pop("updated_position", None)
     if "dashboard" in values:
         values["dashboard"] = dashboard_path(values["dashboard"])
     return Settings(**values)

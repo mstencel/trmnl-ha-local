@@ -106,7 +106,7 @@ def status_png(message: str, orientation: str = "landscape") -> bytes:
 
 
 def annotate(png: bytes, footer: str | None = None, corner: str | None = None,
-             orientation: str = "landscape") -> bytes:
+             orientation: str = "landscape", corner_position: str = "bottom_right") -> bytes:
     """Draws a footer strip and/or a bottom-right corner label over an encoded device image,
     along the bottom of the screen as it hangs."""
     img = upright(Image.open(io.BytesIO(png)).convert("L"), orientation)
@@ -117,10 +117,13 @@ def annotate(png: bytes, footer: str | None = None, corner: str | None = None,
         draw.line((0, height - FOOTER_PX, width, height - FOOTER_PX), fill=0, width=3)
         draw.text((width / 2, height - FOOTER_PX / 2), footer, fill=0, font=font(36), anchor="mm")
     if corner:
-        bottom = height - (FOOTER_PX if footer else 0)
         f = font(28)
         left, top, right, low = draw.textbbox((0, 0), corner, font=f)
-        box = (width - (right - left) - 2 * LABEL_PAD, bottom - (low - top) - 2 * LABEL_PAD, width, bottom)
-        draw.rectangle(box, fill=255, outline=0, width=2)
-        draw.text((width - LABEL_PAD, bottom - LABEL_PAD), corner, fill=0, font=f, anchor="rd")
+        box_w, box_h = (right - left) + 2 * LABEL_PAD, (low - top) + 2 * LABEL_PAD
+        at_top, at_left = corner_position.startswith("top"), corner_position.endswith("left")
+        bottom = height - (FOOTER_PX if footer else 0)  # a bottom label sits above the footer
+        y0 = 0 if at_top else bottom - box_h
+        x0 = 0 if at_left else width - box_w
+        draw.rectangle((x0, y0, x0 + box_w, y0 + box_h), fill=255, outline=0, width=2)
+        draw.text((x0 + LABEL_PAD, y0 + box_h / 2), corner, fill=0, font=f, anchor="lm")
     return encode_for_device(orient(img, orientation))

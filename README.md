@@ -104,6 +104,7 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 | `night_view` | | A view shown only at night; empty = keep the current view |
 | `low_battery_percent` | 15 | Show a "please charge" strip at or below this; 0 = never |
 | `show_updated` | off | "Updated HH:MM" in a corner (redraws every wake, uses more battery) |
+| `updated_position` | bottom_right | Corner for the "Updated" label: `bottom_right`, `bottom_left`, `top_right`, `top_left` |
 | `theme` / `dark_mode` | | HA theme to render with |
 | `render_seconds` | 60 | How often each view is re-screenshotted (paused at night) |
 | `settle_seconds` | 1.5 | Wait after the page loads before the screenshot; raise it for cards that draw late |

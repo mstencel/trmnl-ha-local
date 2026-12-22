@@ -558,3 +558,11 @@ async def test_other_menu_functions_keep_the_view(night_env):
     assert png.getpixel((10, 10)) == 255                     # still home
     await settle()
     assert e.ha.events == []
+
+
+
+async def test_updated_label_goes_where_configured(night_env):
+    e = await night_env(hour=12, show_updated=True, updated_position="top_left")
+    _, png = await e.show()
+    assert dark_in(png, (0, 0, 400, 80))
+    assert not dark_in(png, (1872 - 400, 1404 - 80, 1872, 1404))

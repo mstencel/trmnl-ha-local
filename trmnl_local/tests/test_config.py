@@ -51,3 +51,14 @@ def test_orientation_default_and_unknown(tmp_path):
     assert load_settings(str(p)).orientation == "landscape"
     p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "orientation": "portrait"}))
     assert load_settings(str(p)).orientation == "portrait"
+
+
+
+def test_updated_position_default_and_unknown(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "d"}))
+    assert load_settings(str(p)).updated_position == "bottom_right"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "updated_position": "middle"}))
+    assert load_settings(str(p)).updated_position == "bottom_right"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "updated_position": "top_left"}))
+    assert load_settings(str(p)).updated_position == "top_left"

@@ -1,5 +1,5 @@
 name: TRMNL Local
-version: "0.7.2"
+version: "0.8.0"
 slug: trmnl_local
 description: Show Home Assistant dashboards on a TRMNL X, fully local
 url: https://github.com/mstencel/trmnl-ha-local
@@ -36,6 +36,7 @@ options:
   refresh_minutes_charging: 0
   low_battery_percent: 15
   show_updated: false
+  updated_position: bottom_right
   settle_seconds: 1.5
   view_entity: ""
   refresh_entity: ""
@@ -58,6 +59,7 @@ schema:
   refresh_minutes_charging: int(0,1440)
   low_battery_percent: int(0,100)
   show_updated: bool
+  updated_position: list(bottom_right|bottom_left|top_right|top_left)
   settle_seconds: float(0,30)
   view_entity: str?
   refresh_entity: str?

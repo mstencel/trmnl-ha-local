@@ -144,3 +144,36 @@ def test_text_screen_in_portrait_is_device_sized():
     from app.imaging import status_png
     png = status_png("Waiting", "portrait")
     assert Image.open(io.BytesIO(png)).size == (WIDTH, HEIGHT)
+
+
+
+def test_corner_label_positions():
+    from app.imaging import annotate
+    plain = encode_for_device(Image.new("L", (WIDTH, HEIGHT), 255))
+    boxes = {"bottom_right": (WIDTH - 400, HEIGHT - 80, WIDTH, HEIGHT),
+             "bottom_left": (0, HEIGHT - 80, 400, HEIGHT),
+             "top_right": (WIDTH - 400, 0, WIDTH, 80),
+             "top_left": (0, 0, 400, 80)}
+    for position, box in boxes.items():
+        out = Image.open(io.BytesIO(annotate(plain, corner="Updated 14:32",
+                                             corner_position=position))).convert("L")
+        assert out.crop(box).getextrema()[0] < 128, position
+        others = [b for p, b in boxes.items() if p != position]
+        assert all(out.crop(b).getextrema() == (255, 255) for b in others), position
+
+
+def test_corner_label_sits_above_the_footer():
+    from app.imaging import FOOTER_PX, annotate
+    plain = encode_for_device(Image.new("L", (WIDTH, HEIGHT), 255))
+    out = Image.open(io.BytesIO(annotate(plain, footer="Battery 9 %", corner="Updated 14:32",
+                                         corner_position="bottom_left"))).convert("L")
+    assert out.crop((0, HEIGHT - FOOTER_PX - 70, 400, HEIGHT - FOOTER_PX - 5)).getextrema()[0] < 128
+
+
+def test_corner_label_top_left_in_portrait_is_top_left_on_the_wall():
+    from app.imaging import annotate, upright
+    plain = encode_for_device(Image.new("L", (WIDTH, HEIGHT), 255))
+    out = Image.open(io.BytesIO(annotate(plain, corner="Updated 14:32", corner_position="top_left",
+                                         orientation="portrait"))).convert("L")
+    wall = upright(out, "portrait")                       # 1404 x 1872, as it hangs
+    assert wall.crop((0, 0, 400, 80)).getextrema()[0] < 128

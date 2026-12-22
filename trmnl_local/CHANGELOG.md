@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- New option `updated_position`: put the "Updated HH:MM" label in any corner, so it doesn't cover
+  a value on your dashboard. Corners follow the orientation (top left is top left on the wall).
+
 ## 0.7.2
 
 - The preview shows portrait views in the right proportions (they were squashed).
