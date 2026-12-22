@@ -2,6 +2,7 @@ name: TRMNL Local
 version: "0.1.0"
 slug: trmnl_local
 description: Show Home Assistant dashboards on a TRMNL X, fully local
+url: https://github.com/mstencel/trmnl-ha-local
 arch:
   - aarch64
   - amd64

@@ -5,9 +5,9 @@ your dashboard's views and serves them to the device on your network. Nothing le
 
 ## Setup
 
-1. **Install the add-on.** Copy this `trmnl_local` folder to `/addons/` on your HA machine
-   (for example with the Samba or SSH add-on). In HA go to Settings → Add-ons → Add-on store,
-   open the ⋮ menu → Check for updates, then install **TRMNL Local** under "Local add-ons".
+1. **Install the add-on.** In HA go to Settings → Add-ons → Add-on store → ⋮ → Repositories,
+   add `https://github.com/mstencel/trmnl-ha-local`, reload the page and install
+   **TRMNL Local**. The first install builds the add-on on your machine (5–15 minutes on a Pi).
 2. **Create a token.** Click your profile (bottom left) → Security → Long-lived access tokens →
    Create token. Paste it into the add-on's `access_token` option.
 3. **Pick a dashboard.** Set `dashboard` to the dashboard's URL path (the part after the host,
