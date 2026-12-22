@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 
 
@@ -22,8 +23,18 @@ class Settings:
     zoom: float = 2.0  # CSS px -> panel px; 1.0 makes HA's text about 1.6 mm tall on the 227 dpi panel
 
 
+def dashboard_path(value: str) -> str:
+    """The dashboard's URL path, also from a pasted address like http://ha:8123/my-dash/0."""
+    value = value.strip()
+    path = urlsplit(value).path if "://" in value else value
+    return path.strip("/").split("/")[0]
+
+
 def load_settings(path: str = "/data/options.json") -> Settings:
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)
     known = {f.name for f in dataclasses.fields(Settings)}
-    return Settings(**{k: v for k, v in raw.items() if k in known})
+    values = {k: v for k, v in raw.items() if k in known}
+    if "dashboard" in values:
+        values["dashboard"] = dashboard_path(values["dashboard"])
+    return Settings(**values)

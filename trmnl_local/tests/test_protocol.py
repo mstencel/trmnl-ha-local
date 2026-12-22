@@ -272,3 +272,33 @@ async def test_night_refresh_rate_at_least_a_minute(night_env):
     e.now[0] = at_utc(5, 59) + 50
     body, _ = await e.show(**{"Update-Source": "timer"})
     assert body["refresh_rate"] == 60
+
+
+# --- picking up a device that already has a key (add-on reinstalled, HA restored) ---------
+
+
+async def test_display_adopts_unknown_device_in_pairing_mode(env):
+    e = await env(pairing_mode=True)
+    status, body = await e.get_json("/api/display", **device_headers("key-from-old-install"))
+    assert status == 200 and body["status"] == 0
+    assert e.ha.pairing_mode_calls == [False] and e.ha.notifications
+    status, _ = await e.get_json("/api/display", **device_headers("key-from-old-install"))
+    assert status == 200
+    other = {"ID": "11:22:33:44:55:66", "Access-Token": "another-key-123"}
+    status, _ = await e.get_json("/api/display", **other)
+    assert status == 401                                   # pairing is off again
+    assert_never_resets(e.bodies)
+
+
+async def test_display_unknown_device_refused_outside_pairing(env):
+    e = await env(pairing_mode=False)
+    status, _ = await e.get_json("/api/display", **device_headers("key-from-old-install"))
+    assert status == 401
+    assert e.store.get(MAC) is None
+
+
+async def test_display_without_key_is_not_adopted(env):
+    e = await env(pairing_mode=True)
+    status, _ = await e.get_json("/api/display", ID=MAC)
+    assert status == 401
+    assert e.store.get(MAC) is None

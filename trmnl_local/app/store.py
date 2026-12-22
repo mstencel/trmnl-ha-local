@@ -45,6 +45,18 @@ class DeviceStore:
         self._write()
         return device
 
+    def adopt(self, mac: str, api_key: str) -> Device:
+        """Registers a device under the key it already has (e.g. after the add-on was reinstalled)."""
+        known = self.get(mac)
+        device = Device(
+            mac=mac.upper(),
+            api_key=api_key,
+            friendly_id=known.friendly_id if known else secrets.token_hex(3).upper(),
+        )
+        self._devices[device.mac] = device
+        self._write()
+        return device
+
     def authenticate(self, mac: str | None, token: str | None) -> Device | None:
         if not mac or not token:
             return None

@@ -30,3 +30,11 @@ def test_unknown_keys_ignored(tmp_path):
     p = tmp_path / "options.json"
     p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "extra": 1}))
     assert load_settings(str(p)).dashboard == "d"
+
+
+def test_dashboard_accepts_a_pasted_address(tmp_path):
+    p = tmp_path / "options.json"
+    for value in ("http://10.1.0.25:8123/dashboard-fotovoltika", "http://ha.local:8123/dashboard-fotovoltika/0",
+                  "/dashboard-fotovoltika/", " dashboard-fotovoltika "):
+        p.write_text(json.dumps({"access_token": "t", "dashboard": value}))
+        assert load_settings(str(p)).dashboard == "dashboard-fotovoltika", value

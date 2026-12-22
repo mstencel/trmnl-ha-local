@@ -15,8 +15,9 @@ your dashboard's views and serves them to the device on your network. Nothing le
 4. **Point the TRMNL X at it.** Open the device's Wi-Fi setup portal and set **Server** to
    `http://<your-HA-IP>:8099`. The device pairs; HA shows a "TRMNL paired" notification and
    `pairing_mode` turns itself off.
-5. **After a device reset**, turn `pairing_mode` on and restart the add-on, then let the device
-   connect again. Outside pairing mode no device can pair, including yours.
+5. **After a device reset, an add-on reinstall or an HA restore**, turn `pairing_mode` on and
+   restart the add-on, then wake the device with a tap. It reconnects by itself; no need to touch
+   its setup portal. Outside pairing mode no device can pair, including yours.
 
 ## Options
 

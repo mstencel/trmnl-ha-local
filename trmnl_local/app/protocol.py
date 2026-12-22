@@ -46,6 +46,15 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
             raise web.HTTPUnauthorized()
         return device
 
+    async def end_pairing(device: Device) -> None:
+        state["pairing_mode"] = False
+        log.info("Paired %s as %s", device.mac, device.friendly_id)
+        try:
+            await ha.set_pairing_mode(False)
+            await ha.notify("TRMNL paired", f"TRMNL {device.mac} paired")
+        except Exception:
+            log.exception("Could not update the add-on options or notify Home Assistant")
+
     async def setup(request: web.Request) -> web.Response:
         mac = request.headers.get("ID")
         if not state["pairing_mode"] or not mac:
@@ -54,13 +63,7 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
                 "status": 404,
                 "message": "Pairing is off. Turn on pairing_mode in the TRMNL Local add-on."})
         device = store.pair(mac)
-        state["pairing_mode"] = False
-        log.info("Paired %s as %s", device.mac, device.friendly_id)
-        try:
-            await ha.set_pairing_mode(False)
-            await ha.notify("TRMNL paired", f"TRMNL {device.mac} paired")
-        except Exception:
-            log.exception("Could not update the add-on options or notify Home Assistant")
+        await end_pairing(device)
         return web.json_response({"status": 200, "api_key": device.api_key,
                                   "friendly_id": device.friendly_id, "image_url": "",
                                   "message": "Paired"})
@@ -80,6 +83,11 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         return cache.put(STATUS_VIEW, encode_for_device(text_screen("Waiting for Home Assistant…")))
 
     async def display(request: web.Request) -> web.Response:
+        mac, token = request.headers.get("ID"), request.headers.get("Access-Token")
+        if store.authenticate(mac, token) is None and state["pairing_mode"] and mac and token:
+            # A device that already has a key (add-on reinstalled, HA restored) joins in the same
+            # pairing window /api/setup uses, without going through the device's setup portal
+            await end_pairing(store.adopt(mac, token))
         device = authenticated(request)
         now = clock()
         special_function = request.headers.get("special_function")

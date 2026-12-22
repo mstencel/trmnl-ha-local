@@ -76,3 +76,16 @@ def test_repair_keeps_friendly_id(path):
     again = store.pair("AA:BB")
     assert again.friendly_id == first.friendly_id
     assert again.api_key != first.api_key
+
+
+def test_adopt_keeps_presented_key(path):
+    store = DeviceStore(path)
+    d = store.adopt("aa:bb", "key-from-the-device")
+    assert d.mac == "AA:BB" and d.api_key == "key-from-the-device"
+    assert DeviceStore(path).authenticate("AA:BB", "key-from-the-device") is not None
+
+
+def test_adopt_keeps_friendly_id_of_known_device(path):
+    store = DeviceStore(path)
+    first = store.pair("AA:BB")
+    assert store.adopt("AA:BB", "other-key-123").friendly_id == first.friendly_id
