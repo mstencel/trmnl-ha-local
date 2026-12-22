@@ -1,0 +1,70 @@
+import json
+import os
+import re
+
+import pytest
+
+from app.store import DeviceStore
+
+
+@pytest.fixture
+def path(tmp_path):
+    return str(tmp_path / "devices.json")
+
+
+def test_pair_creates_device_with_random_key(path):
+    store = DeviceStore(path)
+    a = store.pair("AA:BB")
+    b = store.pair("CC:DD")
+    assert len(a.api_key) >= 32
+    assert re.fullmatch(r"[0-9A-F]{6}", a.friendly_id)
+    assert a.api_key != b.api_key
+
+
+def test_pair_again_replaces_key(path):
+    store = DeviceStore(path)
+    old = store.pair("AA:BB").api_key
+    new = store.pair("AA:BB").api_key
+    assert new != old
+    assert store.authenticate("AA:BB", old) is None
+    assert store.authenticate("AA:BB", new) is not None
+
+
+def test_authenticate(path):
+    store = DeviceStore(path)
+    d = store.pair("AA:BB")
+    assert store.authenticate("AA:BB", d.api_key) is d
+    assert store.authenticate("aa:bb", d.api_key) is d
+    assert store.authenticate("AA:BB", "wrong") is None
+    assert store.authenticate("EE:FF", d.api_key) is None
+    assert store.authenticate("AA:BB", None) is None
+    assert store.authenticate(None, d.api_key) is None
+
+
+def test_persists_across_instances(path):
+    store = DeviceStore(path)
+    d = store.pair("AA:BB")
+    d.view_index = 2
+    store.save(d)
+    again = DeviceStore(path).get("AA:BB")
+    assert again.view_index == 2 and again.api_key == d.api_key
+
+
+def test_missing_file_is_empty_store(tmp_path):
+    assert DeviceStore(str(tmp_path / "none.json")).get("AA:BB") is None
+
+
+def test_save_is_atomic(path, monkeypatch):
+    store = DeviceStore(path)
+    d = store.pair("AA:BB")
+    before = open(path).read()
+
+    def boom(src, dst):
+        raise OSError("power lost")
+
+    monkeypatch.setattr(os, "replace", boom)
+    d.view_index = 5
+    with pytest.raises(OSError):
+        store.save(d)
+    assert open(path).read() == before
+    json.loads(before)
