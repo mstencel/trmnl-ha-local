@@ -1,0 +1,36 @@
+name: TRMNL Local
+version: "0.1.0"
+slug: trmnl_local
+description: Show Home Assistant dashboards on a TRMNL X, fully local
+arch:
+  - aarch64
+  - amd64
+startup: application
+init: false
+hassio_api: true
+homeassistant_api: true
+ports:
+  8099/tcp: 8099
+ports_description:
+  8099/tcp: TRMNL device API
+options:
+  access_token: ""
+  dashboard: ""
+  views: []
+  refresh_minutes: 5
+  rotate_minutes: 0
+  pairing_mode: true
+  theme: ""
+  dark_mode: false
+  render_seconds: 60
+schema:
+  access_token: password
+  dashboard: str
+  views:
+    - str
+  refresh_minutes: int(1,1440)
+  rotate_minutes: int(0,1440)
+  pairing_mode: bool
+  theme: str?
+  dark_mode: bool
+  render_seconds: int(15,3600)

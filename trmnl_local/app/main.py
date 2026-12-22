@@ -1,0 +1,73 @@
+"""Add-on entrypoint: renderer in the background, device API on port 8099."""
+
+import asyncio
+import logging
+import os
+
+import aiohttp
+from aiohttp import web
+
+from .cache import ViewCache
+from .config import load_settings
+from .ha import HaClient
+from .protocol import create_app
+from .renderer import Renderer
+from .store import DeviceStore
+
+log = logging.getLogger("trmnl_local")
+
+PORT = 8099
+VIEWS_RETRY_SECONDS = 30
+
+
+async def resolve_views(ha: HaClient, dashboard: str, views: list[str]) -> None:
+    while True:
+        try:
+            views[:] = await ha.dashboard_views(dashboard)
+            log.info("Dashboard %s views: %s", dashboard, views)
+            return
+        except Exception as err:
+            log.warning("Could not read dashboard %s (%s); retrying in %d s",
+                        dashboard, type(err).__name__, VIEWS_RETRY_SECONDS)
+            await asyncio.sleep(VIEWS_RETRY_SECONDS)
+
+
+async def run() -> None:
+    settings = load_settings()
+    store = DeviceStore("/data/devices.json")
+    cache = ViewCache()
+    async with aiohttp.ClientSession() as session:
+        ha = HaClient(session, os.environ["SUPERVISOR_TOKEN"])
+        views: list[str] = list(settings.views)
+        tasks = []
+        if not views:
+            tasks.append(asyncio.create_task(resolve_views(ha, settings.dashboard, views)))
+        else:
+            log.info("Views from options: %s", views)
+
+        renderer = Renderer(settings, cache)
+        await renderer.start()
+        tasks.append(asyncio.create_task(renderer.run_forever(lambda: list(views))))
+
+        runner = web.AppRunner(create_app(settings, store, cache, ha, lambda: list(views)))
+        await runner.setup()
+        await web.TCPSite(runner, "0.0.0.0", PORT).start()
+        log.info("TRMNL Local listening on port %d (pairing mode %s)", PORT,
+                 "on" if settings.pairing_mode else "off")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            for task in tasks:
+                task.cancel()
+            await runner.cleanup()
+            await renderer.close()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)  # access lines carry no secrets, but are noisy
+    asyncio.run(run())
+
+
+if __name__ == "__main__":
+    main()
