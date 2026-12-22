@@ -19,6 +19,11 @@ log = logging.getLogger("trmnl_local")
 PORT = 8099
 
 
+def render_list(views: list[str], night_view: str) -> list[str]:
+    """The views to screenshot: the day views plus the night view."""
+    return views + [night_view] if night_view and night_view not in views else list(views)
+
+
 async def refresh_views(ha: HaClient, dashboard: str, views: list[str]) -> None:
     """Re-reads the dashboard's views into views; keeps the old list if HA can't be reached."""
     try:
@@ -52,7 +57,8 @@ async def run() -> None:
 
         renderer = Renderer(settings, cache)
         await renderer.start()
-        tasks = [asyncio.create_task(renderer.run_forever(lambda: list(views), before_cycle))]
+        tasks = [asyncio.create_task(renderer.run_forever(
+            lambda: render_list(views, settings.night_view), before_cycle))]
 
         runner = web.AppRunner(create_app(settings, store, cache, ha, lambda: list(views)))
         await runner.setup()

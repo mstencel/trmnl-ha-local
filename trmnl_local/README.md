@@ -31,7 +31,13 @@ your dashboard's views and serves them to the device on your network. Nothing le
 | `theme` | — | HA theme to render with |
 | `dark_mode` | off | Render the theme's dark mode |
 | `render_seconds` | 60 | How often the add-on re-screenshots each view |
+| `night_start` | 22:00 | Start of the night (HH:MM, your HA time zone); empty = no night mode |
+| `night_end` | 06:00 | End of the night |
+| `night_view` | — | A view shown only at night (e.g. today's totals, tomorrow's forecast); empty = keep the current view |
 | `zoom` | 2 | How much to enlarge the dashboard; at 2 it is laid out like a 936×702 screen, so text is readable on the panel |
+
+At night the device shows the night view (or the current one) with a footer "Sleeping until 06:00
+· updated 22:00" and doesn't wake until morning, which saves battery. A tap still shows fresh values.
 
 On the device, tap the right of the touch bar for the next view and the left for the previous one.
 

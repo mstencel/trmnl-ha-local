@@ -62,3 +62,18 @@ def text_screen(message: str, width: int = WIDTH, height: int = HEIGHT) -> Image
     font = ImageFont.load_default(size=48)
     draw.text((width / 2, height / 2), message, fill=0, font=font, anchor="mm")
     return img
+
+
+FOOTER_PX = 72
+
+
+def add_footer(png: bytes, text: str) -> bytes:
+    """Draws a footer strip with text over the bottom of an encoded device image."""
+    img = Image.open(io.BytesIO(png)).convert("L")
+    width, height = img.size
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((0, height - FOOTER_PX, width, height), fill=255)
+    draw.line((0, height - FOOTER_PX, width, height - FOOTER_PX), fill=0, width=3)
+    draw.text((width / 2, height - FOOTER_PX / 2), text, fill=0,
+              font=ImageFont.load_default(size=36), anchor="mm")
+    return encode_for_device(img, width, height)

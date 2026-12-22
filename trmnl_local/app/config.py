@@ -16,6 +16,9 @@ class Settings:
     theme: str = ""
     dark_mode: bool = False
     render_seconds: int = 60
+    night_start: str = "22:00"  # "" = night mode off
+    night_end: str = "06:00"
+    night_view: str = ""  # a view shown at night only; "" = keep the current view
     zoom: float = 2.0  # CSS px -> panel px; 1.0 makes HA's text about 1.6 mm tall on the 227 dpi panel
 
 

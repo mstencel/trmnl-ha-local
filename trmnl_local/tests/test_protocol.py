@@ -38,7 +38,8 @@ def env(tmp_path, aiohttp_client):
     async def make(pairing_mode=True, views=("home", "energy"), fill=True):
         e = Env()
         e.bodies = []
-        e.settings = Settings(access_token="t", dashboard="d", pairing_mode=pairing_mode)
+        e.settings = Settings(access_token="t", dashboard="d", pairing_mode=pairing_mode,
+                              night_start="")  # night mode has its own tests
         e.store = DeviceStore(str(tmp_path / "devices.json"))
         e.cache = ViewCache()
         if fill:
@@ -179,3 +180,95 @@ async def test_log_requires_key_and_accepts_json(env):
     resp = await e.client.post("/api/log", data=json.dumps({"logs": [{"m": "x"}]}),
                                headers=device_headers(key, **{"Content-Type": "application/json"}))
     assert resp.status == 200
+
+
+
+# --- night mode ---------------------------------------------------------------------------
+
+from datetime import datetime, timezone
+
+from app.imaging import encode_for_device
+
+DAY_GRAYS = {"home": 255, "energy": 170, "night": 0}
+
+
+def at_utc(h, m=0):
+    return datetime(2026, 12, 22, h, m, tzinfo=timezone.utc).timestamp()
+
+
+@pytest.fixture
+def night_env(tmp_path, aiohttp_client):
+    async def make(night_view="night", views=("home", "night", "energy"), hour=23):
+        e = Env()
+        e.bodies = []
+        e.settings = Settings(access_token="t", dashboard="d", night_start="22:00",
+                              night_end="06:00", night_view=night_view)
+        e.store = DeviceStore(str(tmp_path / "devices.json"))
+        e.cache = ViewCache()
+        for v in views:
+            e.cache.put(v, encode_for_device(Image.new("L", (1872, 1404), DAY_GRAYS[v])))
+        e.ha = FakeHa()
+        e.now = [at_utc(hour)]
+        e.client = await aiohttp_client(create_app(
+            e.settings, e.store, e.cache, e.ha, lambda: list(views), clock=lambda: e.now[0],
+            local_time=lambda t: datetime.fromtimestamp(t, timezone.utc)))
+        e.key = e.store.pair(MAC).api_key
+
+        async def show(**headers):
+            resp = await e.client.get("/api/display", headers=device_headers(e.key, **headers))
+            body = await resp.json()
+            e.bodies.append(body)
+            img = await e.client.get(f"/images/{body['filename']}", headers=device_headers(e.key))
+            png = Image.open(io.BytesIO(await img.read())).convert("L")
+            return body, png
+        e.show = show
+        return e
+    return make
+
+
+async def test_night_timer_wake_shows_night_view_and_sleeps_until_morning(night_env):
+    e = await night_env(hour=23)
+    body, png = await e.show(**{"Update-Source": "timer"})
+    assert body["refresh_rate"] == 7 * 3600
+    assert png.getpixel((10, 10)) == 0                       # the night view
+    assert png.crop((0, 1404 - 60, 1872, 1404)).getextrema()[0] == 0  # footer text
+    assert png.getpixel((5, 1404 - 36)) == 255               # footer strip background
+    assert_never_resets(e.bodies)
+
+
+async def test_night_tap_shows_day_view_with_footer(night_env):
+    e = await night_env(hour=2)
+    device = e.store.get(MAC)
+    device.last_request = device.view_since = at_utc(22) - 86400  # asleep since last evening
+    e.store.save(device)
+    body, png = await e.show(**{"Update-Source": "button"})
+    assert body["refresh_rate"] == 4 * 3600
+    assert png.getpixel((10, 10)) == 255                     # home: the current day view, fresh
+    assert png.crop((0, 1404 - 60, 1872, 1404)).getextrema()[0] == 0
+    e.now[0] += 5                                            # a second tap while awake moves on
+    body, png = await e.show(**{"Update-Source": "button"})
+    assert png.getpixel((10, 10)) == 170
+
+
+async def test_night_without_night_view_keeps_current_view(night_env):
+    e = await night_env(night_view="", views=("home", "energy"), hour=23)
+    body, png = await e.show(**{"Update-Source": "timer"})
+    assert png.getpixel((10, 10)) == 255 and body["refresh_rate"] == 7 * 3600
+
+
+async def test_night_view_not_in_day_rotation(night_env):
+    e = await night_env(hour=12)
+    seen = []
+    for _ in range(3):
+        e.now[0] += 10
+        body, png = await e.show(**{"Update-Source": "button"})
+        seen.append(png.getpixel((10, 10)))
+        assert body["refresh_rate"] == 300
+    assert seen == [170, 255, 170]                           # energy, home, energy — never night
+
+
+async def test_night_refresh_rate_at_least_a_minute(night_env):
+    e = await night_env(hour=5)
+    e.now[0] = at_utc(5, 59) + 50
+    body, _ = await e.show(**{"Update-Source": "timer"})
+    assert body["refresh_rate"] == 60

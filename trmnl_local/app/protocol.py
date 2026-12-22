@@ -15,18 +15,22 @@ from aiohttp import web
 from .cache import ViewCache
 from .config import Settings
 from .entities import build_entities
-from .imaging import encode_for_device, text_screen
-from .navigation import choose_view
+from .imaging import add_footer, encode_for_device, text_screen
+from .navigation import TAP_SOURCES, choose_view
+from .night import night_until
 from .store import Device, DeviceStore
 
 log = logging.getLogger(__name__)
 
 STATUS_VIEW = "__status__"
+NIGHT_VIEW = "__night__"
+MIN_NIGHT_SLEEP = 60
 LOG_LIMIT = 4096
 
 
 def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
-               views: Callable[[], list[str]], clock: Callable[[], float] = time.time
+               views: Callable[[], list[str]], clock: Callable[[], float] = time.time,
+               local_time: Callable[[float], datetime] = lambda t: datetime.fromtimestamp(t).astimezone()
                ) -> web.Application:
     state = {"pairing_mode": settings.pairing_mode}
     background: set[asyncio.Task] = set()
@@ -79,22 +83,39 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         device = authenticated(request)
         now = clock()
         special_function = request.headers.get("special_function")
-        names = views()
-        index = choose_view(device, len(names), request.headers.get("Update-Source"),
-                            special_function, now, settings.refresh_minutes, settings.rotate_minutes)
+        update_source = request.headers.get("Update-Source")
+        names = [v for v in views() if v != settings.night_view]  # the night view is for nights only
+        local_now = local_time(now)
+        night_end = night_until(local_now, settings.night_start, settings.night_end)
+        tapped = special_function == "rewind" or update_source in TAP_SOURCES
+
+        if night_end and not tapped:
+            index = device.view_index % len(names) if names else 0
+        else:
+            index = choose_view(device, len(names), update_source, special_function, now,
+                                settings.refresh_minutes, settings.rotate_minutes)
         if index != device.view_index or device.view_since == 0:
             device.view_since = now
         device.view_index = index
         device.last_request = now
         store.save(device)
 
-        latest = cache.latest(names[index]) if names else None
+        shown = names[index] if names else None
+        if night_end and not tapped and settings.night_view:
+            shown = settings.night_view
+        latest = cache.latest(shown) if shown else None
         filename = latest[0] if latest else status_image()
+        refresh_rate = settings.refresh_minutes * 60
+        if night_end:
+            footer = (f"Sleeping until {night_end:%H:%M} · updated {local_now:%H:%M}")
+            filename = cache.put(NIGHT_VIEW, add_footer(cache.by_filename(filename), footer))
+            refresh_rate = max(MIN_NIGHT_SLEEP, int((night_end - local_now).total_seconds()))
+
         body = {
             "status": 0,
             "image_url": f"http://{request.host}/images/{filename}",
             "filename": filename,
-            "refresh_rate": settings.refresh_minutes * 60,
+            "refresh_rate": refresh_rate,
             "update_firmware": False,
             "reset_firmware": False,
             "special_function": "none",

@@ -57,3 +57,10 @@ async def test_run_forever_survives_errors(monkeypatch):
 async def test_refresh_views_logs_why(caplog):
     await refresh_views(FakeHa([HaError("lovelace/config failed: config_not_found")]), "d", [])
     assert "config_not_found" in caplog.text
+
+
+def test_render_list_adds_night_view_once():
+    from app.main import render_list
+    assert render_list(["home", "energy"], "night") == ["home", "energy", "night"]
+    assert render_list(["home", "night"], "night") == ["home", "night"]
+    assert render_list(["home"], "") == ["home"]

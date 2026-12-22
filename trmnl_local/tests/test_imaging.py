@@ -61,3 +61,12 @@ def test_flat_ui_fits_with_first_strategy():
 
 def test_text_screen_size():
     assert text_screen("x").size == (WIDTH, HEIGHT)
+
+
+def test_add_footer_draws_dark_text_at_bottom_only():
+    from app.imaging import add_footer
+    plain = encode_for_device(Image.new("L", (WIDTH, HEIGHT), 255))
+    out = Image.open(io.BytesIO(add_footer(plain, "Sleeping until 06:00"))).convert("L")
+    assert out.size == (WIDTH, HEIGHT)
+    assert out.crop((0, 0, WIDTH, HEIGHT - 100)).getextrema() == (255, 255)
+    assert out.crop((0, HEIGHT - 80, WIDTH, HEIGHT)).getextrema()[0] < 128
