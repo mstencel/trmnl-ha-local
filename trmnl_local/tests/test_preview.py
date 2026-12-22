@@ -8,7 +8,7 @@ from app.store import DeviceStore
 
 @pytest.fixture
 def make_client(tmp_path, aiohttp_client):
-    async def make(allowed=("127.0.0.1",), stats=None, orientation="landscape", pending=None):
+    async def make(allowed=("127.0.0.1",), stats=None, orientation="landscape"):
         cache = ViewCache()
         cache.put("home", encode_for_device(text_screen("home")))
         store = DeviceStore(str(tmp_path / "d.json"))
@@ -24,7 +24,7 @@ def make_client(tmp_path, aiohttp_client):
         cache.put("a?b", encode_for_device(text_screen("odd")))
         app = create_preview_app(store, cache, lambda: ["home", "<b>x</b>", "a?b"],
                                  lambda: stats or {}, allowed_ips=allowed, orientation=orientation,
-                                 render=render, pending=lambda: pending or set())
+                                 render=render)
         client = await aiohttp_client(app)
         client.rendered = client_rendered
         return client, d
@@ -103,13 +103,29 @@ async def test_render_unknown_view_is_400(make_client):
     assert (await client.post("/render", data={"view": "nope"})).status == 400
 
 
-async def test_page_has_buttons_and_refreshes_while_rendering(make_client):
-    client, _ = await make_client()
+async def test_background_renders_do_not_reload_the_page(make_client):
+    client, _ = await make_client(stats={"home": {"rendered_at": 1.0, "seconds": 1.0, "error": None}})
     html = await (await client.get("/")).text()
     assert 'action="render"' in html and 'http-equiv="refresh"' not in html
-    client, _ = await make_client(pending={"home"})
+
+
+async def test_page_reloads_only_until_a_requested_render_is_done(make_client):
+    import time
+    stats = {"home": {"rendered_at": 1.0, "seconds": 1.0, "error": None}}
+    client, _ = await make_client(stats=stats)
+    await client.post("/render", data={"view": "home"}, allow_redirects=False)
     html = await (await client.get("/")).text()
     assert 'http-equiv="refresh"' in html and "Rendering" in html
+    stats["home"]["rendered_at"] = time.time() + 1          # the requested render finished
+    html = await (await client.get("/")).text()
+    assert 'http-equiv="refresh"' not in html and "Rendering" not in html
+
+
+async def test_images_may_be_cached(make_client):
+    client, _ = await make_client()
+    resp = await client.get("/image/home")
+    assert "no-store" not in resp.headers.get("Cache-Control", "")
+    assert "max-age" in resp.headers.get("Cache-Control", "")
 
 
 async def test_render_refused_outside_ingress(make_client):
@@ -129,3 +145,24 @@ async def test_image_links_are_url_encoded(make_client):
     html = await (await client.get("/")).text()
     assert 'src="image/a%3Fb?' in html
     assert (await client.get("/image/a%3Fb")).status == 200
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("orientation", ["portrait", "landscape"])
+async def test_preview_keeps_the_aspect_ratio(tmp_path, aiohttp_server, orientation):
+    from playwright.async_api import async_playwright
+    from app.imaging import layout_size, orient
+    cache = ViewCache()
+    w, h = layout_size(orientation)
+    cache.put("home", encode_for_device(orient(text_screen("x", w, h), orientation)))
+    server = await aiohttp_server(create_preview_app(
+        DeviceStore(str(tmp_path / "d.json")), cache, lambda: ["home"], lambda: {},
+        allowed_ips=("127.0.0.1",), orientation=orientation))
+    async with async_playwright() as p:
+        browser = await p.chromium.launch()
+        page = await browser.new_page(viewport={"width": 1400, "height": 900})
+        await page.goto(str(server.make_url("/")))
+        nw, nh, cw, ch = await page.eval_on_selector(
+            ".view img", "e => [e.naturalWidth, e.naturalHeight, e.clientWidth, e.clientHeight]")
+        await browser.close()
+    assert abs(cw / ch - nw / nh) < 0.02

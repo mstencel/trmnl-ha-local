@@ -145,8 +145,7 @@ async def run() -> None:
         await web.TCPSite(runner, "0.0.0.0", PORT).start()
         preview = web.AppRunner(create_preview_app(
             store, cache, lambda: render_list(views, settings.night_view), lambda: renderer.stats,
-            orientation=settings.orientation, render=renderer.render_all,
-            pending=lambda: renderer.pending))
+            orientation=settings.orientation, render=renderer.render_all))
         await preview.setup()
         await web.TCPSite(preview, "0.0.0.0", PREVIEW_PORT).start()
         log.info("TRMNL Local listening on port %d (pairing mode %s)", PORT,

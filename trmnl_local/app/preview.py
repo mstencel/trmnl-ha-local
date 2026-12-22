@@ -4,6 +4,7 @@ import asyncio
 import html
 import io
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from urllib.parse import quote
 from datetime import datetime
@@ -24,8 +25,8 @@ STYLE = """
 body{font-family:system-ui,sans-serif;margin:24px;color:#222;background:#f4f4f4}
 h1{font-size:22px}h2{font-size:17px;margin:0 0 6px}
 .view{background:#fff;border-radius:8px;padding:16px;margin:0 0 20px;max-width:960px}
-.view img{max-height:85vh;width:auto;max-width:100%}
-.view img{width:100%;border:1px solid #ccc;image-rendering:pixelated}
+.view img{display:block;border:1px solid #ccc;width:auto;height:auto;max-width:100%;max-height:85vh;
+object-fit:contain}
 .meta{color:#666;font-size:13px;margin:0 0 8px}.error{color:#b00020}
 form{display:inline}button{font:inherit;padding:4px 12px;margin:0 0 8px;cursor:pointer}
 .busy{color:#8a5a00}
@@ -40,9 +41,17 @@ def _time(epoch: float | None) -> str:
 def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[], list[str]],
                        stats: Callable[[], dict], allowed_ips: tuple[str, ...] = (INGRESS_PROXY,),
                        orientation: str = "landscape",
-                       render: Callable[[list[str]], Awaitable[None]] | None = None,
-                       pending: Callable[[], set[str]] = set) -> web.Application:
+                       render: Callable[[list[str]], Awaitable[None]] | None = None
+                       ) -> web.Application:
     background: set[asyncio.Task] = set()
+    requested: dict[str, float] = {}  # views the user asked to render -> when (the page waits for them)
+
+    def waiting() -> set[str]:
+        current = stats()
+        for view, at in list(requested.items()):
+            if current.get(view, {}).get("rendered_at", 0) >= at:
+                del requested[view]
+        return set(requested)
 
     def button(label: str, view: str | None = None) -> str:
         if render is None:
@@ -57,7 +66,7 @@ def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[],
         return await handler(request)
 
     async def page(request: web.Request) -> web.Response:
-        busy = pending()
+        busy = waiting()  # only renders asked for here reload the page; background ones don't
         refresh = '<meta http-equiv="refresh" content="3">' if busy else ""
         parts = [f"<!doctype html><meta charset=utf-8>{refresh}<title>TRMNL Local</title><style>{STYLE}</style>",
                  "<h1>TRMNL Local — what the device gets</h1>", button("Render all now"),
@@ -97,7 +106,9 @@ def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[],
             buf = io.BytesIO()
             upright(Image.open(io.BytesIO(png)), orientation).save(buf, "PNG")
             png = buf.getvalue()
-        return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "no-store"})
+        # The page links each image with its content hash, so a cached copy is never stale
+        return web.Response(body=png, content_type="image/png",
+                            headers={"Cache-Control": "private, max-age=86400"})
 
     async def render_request(request: web.Request) -> web.Response:
         if render is None:
@@ -108,6 +119,9 @@ def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[],
             if form["view"] not in names:
                 raise web.HTTPBadRequest(text="Unknown view")
             names = [form["view"]]
+        now = time.time()
+        for name in names:
+            requested[name] = now
         task = asyncio.create_task(render(names))  # the page shows progress; don't hold the request
         background.add(task)
         task.add_done_callback(background.discard)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- The preview shows portrait views in the right proportions (they were squashed).
+- The preview no longer reloads itself every few seconds while background screenshots run; it
+  only waits for renders you asked for with the Render buttons. Images are cached by the browser.
+
 ## 0.7.1
 
 - With `render_seconds` above 5 minutes, screenshots now resume early enough that the morning
