@@ -115,3 +115,10 @@ async def test_zoom_scales_the_page(ha, renderer_for):
     assert Image.open(io.BytesIO(png)).size == (1872, 1404)
     assert pixel(png, (150, 150)) == 0   # the 100 CSS px box is 200 px at zoom 2
     assert pixel(png, (250, 250)) == 255
+
+
+async def test_logs_each_rendered_view(ha, renderer_for, caplog):
+    caplog.set_level("INFO")
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"))
+    await r.render_view("home")
+    assert "Rendered /d/home" in caplog.text

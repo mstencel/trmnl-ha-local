@@ -79,6 +79,7 @@ class Renderer:
 
     async def render_view(self, view: str) -> None:
         path = f"/{self.settings.dashboard}/{view}"
+        log.info("Rendering %s", path)
         url = self.ha_url + path
         zoom = self.settings.zoom
         try:
@@ -95,7 +96,9 @@ class Renderer:
             await asyncio.sleep(SETTLE_SECONDS)
             shot = await self._page.screenshot(clip={
                 "x": 0, "y": HEADER_PX, "width": round(WIDTH / zoom), "height": round(HEIGHT / zoom)})
-            self.cache.put(view, encode_for_device(Image.open(io.BytesIO(shot))))
+            png = encode_for_device(Image.open(io.BytesIO(shot)))
+            self.cache.put(view, png)
+            log.info("Rendered %s (%d KB)", path, len(png) // 1024)
         except LoginFailed:
             log.warning("Rendering %s failed: Home Assistant did not accept the access token", url)
             self.cache.put(view, encode_for_device(text_screen(LOGIN_FAILED)))
