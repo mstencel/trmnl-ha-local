@@ -1,6 +1,7 @@
 """Turn screenshots into PNGs the TRMNL X can draw: 1872x1404, 16 grays, <= 750 KB."""
 
 import io
+import os
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -13,6 +14,17 @@ _GRAYS = [round(i * 255 / (GRAY_LEVELS - 1)) for i in range(GRAY_LEVELS)]
 _PALETTE_IMAGE = Image.new("P", (1, 1))
 _PALETTE_IMAGE.putpalette([v for g in _GRAYS for v in (g, g, g)] + [0, 0, 0] * (256 - GRAY_LEVELS))
 _BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.5
+
+
+# DejaVu (installed in the add-on image) has glyphs Pillow's built-in font lacks, like "…"
+FONT_PATHS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+
+
+def font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for path in FONT_PATHS:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default(size=size)
 
 
 class ImageTooLarge(Exception):
@@ -59,21 +71,28 @@ def encode_for_device(img: Image.Image, width: int = WIDTH, height: int = HEIGHT
 def text_screen(message: str, width: int = WIDTH, height: int = HEIGHT) -> Image.Image:
     img = Image.new("L", (width, height), 255)
     draw = ImageDraw.Draw(img)
-    font = ImageFont.load_default(size=48)
-    draw.text((width / 2, height / 2), message, fill=0, font=font, anchor="mm")
+    draw.text((width / 2, height / 2), message, fill=0, font=font(48), anchor="mm")
     return img
 
 
 FOOTER_PX = 72
+LABEL_PAD = 16
 
 
-def add_footer(png: bytes, text: str) -> bytes:
-    """Draws a footer strip with text over the bottom of an encoded device image."""
+def annotate(png: bytes, footer: str | None = None, corner: str | None = None) -> bytes:
+    """Draws a footer strip and/or a bottom-right corner label over an encoded device image."""
     img = Image.open(io.BytesIO(png)).convert("L")
     width, height = img.size
     draw = ImageDraw.Draw(img)
-    draw.rectangle((0, height - FOOTER_PX, width, height), fill=255)
-    draw.line((0, height - FOOTER_PX, width, height - FOOTER_PX), fill=0, width=3)
-    draw.text((width / 2, height - FOOTER_PX / 2), text, fill=0,
-              font=ImageFont.load_default(size=36), anchor="mm")
+    if footer:
+        draw.rectangle((0, height - FOOTER_PX, width, height), fill=255)
+        draw.line((0, height - FOOTER_PX, width, height - FOOTER_PX), fill=0, width=3)
+        draw.text((width / 2, height - FOOTER_PX / 2), footer, fill=0, font=font(36), anchor="mm")
+    if corner:
+        bottom = height - (FOOTER_PX if footer else 0)
+        f = font(28)
+        left, top, right, low = draw.textbbox((0, 0), corner, font=f)
+        box = (width - (right - left) - 2 * LABEL_PAD, bottom - (low - top) - 2 * LABEL_PAD, width, bottom)
+        draw.rectangle(box, fill=255, outline=0, width=2)
+        draw.text((width - LABEL_PAD, bottom - LABEL_PAD), corner, fill=0, font=f, anchor="rd")
     return encode_for_device(img, width, height)

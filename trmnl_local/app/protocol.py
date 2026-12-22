@@ -14,8 +14,8 @@ from aiohttp import web
 
 from .cache import ViewCache
 from .config import Settings
-from .entities import build_entities
-from .imaging import add_footer, encode_for_device, text_screen
+from .entities import build_entities, is_charging
+from .imaging import annotate, encode_for_device, text_screen
 from .navigation import TAP_SOURCES, choose_view
 from .night import night_until
 from .store import Device, DeviceStore
@@ -23,7 +23,7 @@ from .store import Device, DeviceStore
 log = logging.getLogger(__name__)
 
 STATUS_VIEW = "__status__"
-NIGHT_VIEW = "__night__"
+ANNOTATED_VIEW = "__annotated__"
 MIN_NIGHT_SLEEP = 60
 LOG_LIMIT = 4096
 
@@ -96,12 +96,16 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         local_now = local_time(now)
         night_end = night_until(local_now, settings.night_start, settings.night_end)
         tapped = special_function == "rewind" or update_source in TAP_SOURCES
+        charging = is_charging(request.headers)
+        refresh_minutes = (settings.refresh_minutes_charging
+                           if charging and settings.refresh_minutes_charging > 0
+                           else settings.refresh_minutes)
 
         if night_end and not tapped:
             index = device.view_index % len(names) if names else 0
         else:
             index = choose_view(device, len(names), update_source, special_function, now,
-                                settings.refresh_minutes, settings.rotate_minutes)
+                                refresh_minutes, settings.rotate_minutes)
         if index != device.view_index or device.view_since == 0:
             device.view_since = now
         device.view_index = index
@@ -113,11 +117,21 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
             shown = settings.night_view
         latest = cache.latest(shown) if shown else None
         filename = latest[0] if latest else status_image()
-        refresh_rate = settings.refresh_minutes * 60
+        refresh_rate = refresh_minutes * 60
+
+        notes = []
         if night_end:
-            footer = (f"Sleeping until {night_end:%H:%M} · updated {local_now:%H:%M}")
-            filename = cache.put(NIGHT_VIEW, add_footer(cache.by_filename(filename), footer))
+            notes.append(f"Sleeping until {night_end:%H:%M} · updated {local_now:%H:%M}")
             refresh_rate = max(MIN_NIGHT_SLEEP, int((night_end - local_now).total_seconds()))
+        percent = request.headers.get("Percent-Charged", "")
+        if (settings.low_battery_percent > 0 and not charging and percent.isdigit()
+                and int(percent) <= settings.low_battery_percent):
+            notes.append(f"Battery {percent} % — please charge")
+        corner = f"Updated {local_now:%H:%M}" if settings.show_updated and not night_end else None
+        if notes or corner:
+            footer = " · ".join(notes) or None
+            filename = cache.put(ANNOTATED_VIEW,
+                                 annotate(cache.by_filename(filename), footer=footer, corner=corner))
 
         body = {
             "status": 0,

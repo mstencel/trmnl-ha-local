@@ -33,3 +33,10 @@ def test_charging_from_charging_flag():
 def test_entities_skip_missing_headers():
     e = by_id(build_entities("A1", {"RSSI": "-70"}, "t"))
     assert set(e) == {"sensor.trmnl_a1_wifi_signal", "sensor.trmnl_a1_last_seen"}
+
+
+def test_is_charging():
+    from app.entities import is_charging
+    assert is_charging({"USB-Connected": "true"}) and is_charging({"Battery-Charging": "1"})
+    assert not is_charging({"USB-Connected": "false", "Battery-Charging": "0"})
+    assert not is_charging({})

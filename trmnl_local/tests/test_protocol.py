@@ -198,11 +198,12 @@ def at_utc(h, m=0):
 
 @pytest.fixture
 def night_env(tmp_path, aiohttp_client):
-    async def make(night_view="night", views=("home", "night", "energy"), hour=23):
+    async def make(night_view="night", views=("home", "night", "energy"), hour=23, **options):
         e = Env()
         e.bodies = []
-        e.settings = Settings(access_token="t", dashboard="d", night_start="22:00",
-                              night_end="06:00", night_view=night_view)
+        options.setdefault("night_start", "22:00")
+        e.settings = Settings(access_token="t", dashboard="d", night_end="06:00",
+                              night_view=night_view, **options)
         e.store = DeviceStore(str(tmp_path / "devices.json"))
         e.cache = ViewCache()
         for v in views:
@@ -302,3 +303,67 @@ async def test_display_without_key_is_not_adopted(env):
     status, _ = await e.get_json("/api/display", ID=MAC)
     assert status == 401
     assert e.store.get(MAC) is None
+
+
+
+# --- charging refresh, low battery warning, "updated" label --------------------------------
+
+
+def dark_in(png, box):
+    return png.crop(box).getextrema()[0] < 128
+
+
+async def test_charging_refreshes_faster_when_enabled(night_env):
+    e = await night_env(hour=12, refresh_minutes_charging=1)
+    body, _ = await e.show(**{"USB-Connected": "true"})
+    assert body["refresh_rate"] == 60
+    body, _ = await e.show(**{"USB-Connected": "false", "Battery-Charging": "0"})
+    assert body["refresh_rate"] == 300
+
+
+async def test_charging_refresh_off_by_default(night_env):
+    e = await night_env(hour=12)
+    body, _ = await e.show(**{"USB-Connected": "true"})
+    assert body["refresh_rate"] == 300
+
+
+async def test_night_sleep_wins_over_charging_refresh(night_env):
+    e = await night_env(hour=23, refresh_minutes_charging=1)
+    body, _ = await e.show(**{"Update-Source": "timer", "USB-Connected": "true"})
+    assert body["refresh_rate"] == 7 * 3600
+
+
+async def test_low_battery_adds_footer(night_env):
+    e = await night_env(hour=12)
+    body, png = await e.show(**{"Percent-Charged": "12", "USB-Connected": "false"})
+    assert body["filename"] != e.cache.latest("home")[0]
+    assert dark_in(png, (0, 1404 - 60, 1872, 1404))
+    assert png.getpixel((10, 10)) == 255
+
+
+async def test_no_warning_above_threshold_or_while_charging(night_env):
+    e = await night_env(hour=12)
+    body, _ = await e.show(**{"Percent-Charged": "50"})
+    assert body["filename"] == e.cache.latest("home")[0]
+    body, _ = await e.show(**{"Percent-Charged": "12", "USB-Connected": "true"})
+    assert body["filename"] == e.cache.latest("home")[0]
+
+
+async def test_low_battery_warning_can_be_turned_off(night_env):
+    e = await night_env(hour=12, low_battery_percent=0)
+    body, _ = await e.show(**{"Percent-Charged": "3"})
+    assert body["filename"] == e.cache.latest("home")[0]
+
+
+async def test_show_updated_adds_corner_label(night_env):
+    e = await night_env(hour=12, show_updated=True)
+    body, png = await e.show()
+    assert body["filename"] != e.cache.latest("home")[0]
+    assert dark_in(png, (1872 - 400, 1404 - 80, 1872, 1404))
+    assert not dark_in(png, (0, 1404 - 60, 800, 1404))        # no footer strip
+
+
+async def test_plain_image_by_default(night_env):
+    e = await night_env(hour=12)
+    body, _ = await e.show()
+    assert body["filename"] == e.cache.latest("home")[0]

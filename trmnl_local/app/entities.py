@@ -3,6 +3,10 @@
 from collections.abc import Mapping
 
 
+def is_charging(headers: Mapping[str, str]) -> bool:
+    return headers.get("Battery-Charging") == "1" or headers.get("USB-Connected") == "true"
+
+
 def build_entities(friendly_id: str, headers: Mapping[str, str], now_iso: str
                    ) -> list[tuple[str, str, dict]]:
     p = f"trmnl_{friendly_id.lower()}"
@@ -18,8 +22,7 @@ def build_entities(friendly_id: str, headers: Mapping[str, str], now_iso: str
             "unit_of_measurement": "V", "device_class": "voltage", "state_class": "measurement",
             "friendly_name": f"{name} battery voltage"}))
     if "Battery-Charging" in headers or "USB-Connected" in headers:
-        charging = headers.get("Battery-Charging") == "1" or headers.get("USB-Connected") == "true"
-        out.append((f"binary_sensor.{p}_charging", "on" if charging else "off", {
+        out.append((f"binary_sensor.{p}_charging", "on" if is_charging(headers) else "off", {
             "device_class": "battery_charging", "friendly_name": f"{name} charging"}))
     if "RSSI" in headers:
         out.append((f"sensor.{p}_wifi_signal", headers["RSSI"], {

@@ -233,3 +233,11 @@ and `night_end` unless tapped.
 - `night_view` is excluded from the day views and rendered in addition to them.
 - Approaches considered: last image only (no new info, can't tell it's paused); a fixed
   add-on-drawn summary (not designable in HA); a night tab designed in HA plus footer — chosen.
+
+## Addendum (2026-12-22): release 0.4.0
+
+Approved by the owner: `refresh_minutes_charging` (default 0 = off; night sleep still wins),
+`low_battery_percent` (default 15, 0 = off; footer "Battery N % — please charge", not while
+charging), `show_updated` (default off; corner label with the check-in time, so it redraws every
+wake), option help texts (`translations/en.yaml`), `init: true` for clean stops, DejaVu font for
+screen text, GitHub Actions on Node 24.

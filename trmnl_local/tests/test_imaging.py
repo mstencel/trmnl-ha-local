@@ -63,10 +63,36 @@ def test_text_screen_size():
     assert text_screen("x").size == (WIDTH, HEIGHT)
 
 
-def test_add_footer_draws_dark_text_at_bottom_only():
-    from app.imaging import add_footer
+def test_annotate_footer_draws_dark_text_at_bottom_only():
+    from app.imaging import annotate
     plain = encode_for_device(Image.new("L", (WIDTH, HEIGHT), 255))
-    out = Image.open(io.BytesIO(add_footer(plain, "Sleeping until 06:00"))).convert("L")
+    out = Image.open(io.BytesIO(annotate(plain, footer="Sleeping until 06:00"))).convert("L")
     assert out.size == (WIDTH, HEIGHT)
     assert out.crop((0, 0, WIDTH, HEIGHT - 100)).getextrema() == (255, 255)
     assert out.crop((0, HEIGHT - 80, WIDTH, HEIGHT)).getextrema()[0] < 128
+
+
+def test_annotate_corner_label_bottom_right_only():
+    from app.imaging import annotate
+    plain = encode_for_device(Image.new("L", (WIDTH, HEIGHT), 255))
+    out = Image.open(io.BytesIO(annotate(plain, corner="Updated 14:32"))).convert("L")
+    assert out.crop((WIDTH - 400, HEIGHT - 80, WIDTH, HEIGHT)).getextrema()[0] < 128
+    assert out.crop((0, 0, WIDTH, HEIGHT - 120)).getextrema() == (255, 255)
+    assert out.crop((0, HEIGHT - 120, 800, HEIGHT)).getextrema() == (255, 255)
+
+
+def test_font_falls_back_when_no_font_file(monkeypatch):
+    from app import imaging
+    monkeypatch.setattr(imaging, "FONT_PATHS", ["/nonexistent/font.ttf"])
+    assert imaging.font(40) is not None
+
+
+def test_font_uses_first_existing_file(monkeypatch, tmp_path):
+    from app import imaging
+    candidates = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                  "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial Unicode.ttf"]
+    real = next((c for c in candidates if __import__("os").path.exists(c)), None)
+    if real is None:
+        pytest.skip("no TrueType font on this machine")
+    monkeypatch.setattr(imaging, "FONT_PATHS", ["/nonexistent/font.ttf", real])
+    assert imaging.font(40).path == real

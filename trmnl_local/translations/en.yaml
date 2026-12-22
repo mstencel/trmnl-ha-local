@@ -1,0 +1,51 @@
+configuration:
+  access_token:
+    name: Access token
+    description: A long-lived access token (your HA profile → Security). Used only to open your dashboard.
+  dashboard:
+    name: Dashboard
+    description: The dashboard's URL path, e.g. dashboard-energy (the part after the host). Use lovelace for the default dashboard.
+  views:
+    name: Views
+    description: Which views (tabs) to show, in order. Empty = all views of the dashboard.
+  refresh_minutes:
+    name: Refresh interval (minutes)
+    description: How often the device wakes up to update its screen.
+  refresh_minutes_charging:
+    name: Refresh interval while charging (minutes)
+    description: How often the device wakes up while on USB power. 0 = same as the refresh interval.
+  rotate_minutes:
+    name: Rotate views (minutes)
+    description: Move to the next view after this many minutes. 0 = stay on a view until you tap the touch bar.
+  pairing_mode:
+    name: Pairing mode
+    description: Lets one device pair (or reconnect after a reinstall). Turns itself off after a device pairs.
+  night_start:
+    name: Night starts
+    description: From this time (HH:MM) the device sleeps until morning. Empty = no night mode.
+  night_end:
+    name: Night ends
+    description: The time (HH:MM) the device wakes up again.
+  night_view:
+    name: Night view
+    description: A view shown only at night, e.g. today's totals and tomorrow's forecast. Empty = keep the current view.
+  low_battery_percent:
+    name: Low battery warning (%)
+    description: Below this charge the screen asks to be charged. 0 = never.
+  show_updated:
+    name: Show update time
+    description: Shows "Updated HH:MM" in the bottom-right corner. The screen then redraws on every wake, which uses more battery.
+  theme:
+    name: Theme
+    description: An HA theme to render the dashboard with; a light, high-contrast theme suits e-ink best.
+  dark_mode:
+    name: Dark mode
+    description: Render the theme's dark mode.
+  render_seconds:
+    name: Screenshot interval (seconds)
+    description: How often the add-on re-screenshots each view.
+  zoom:
+    name: Zoom
+    description: How much to enlarge the dashboard. At 2 it is laid out like a 936×702 screen, so text is readable on the panel.
+network:
+  8099/tcp: TRMNL device API (enter http://<HA address>:8099 as the device's server)

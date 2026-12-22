@@ -1,5 +1,5 @@
 name: TRMNL Local
-version: "0.3.0"
+version: "0.4.0"
 slug: trmnl_local
 description: Show Home Assistant dashboards on a TRMNL X, fully local
 url: https://github.com/mstencel/trmnl-ha-local
@@ -8,7 +8,7 @@ arch:
   - aarch64
   - amd64
 startup: application
-init: false
+init: true
 hassio_api: true
 homeassistant_api: true
 ports:
@@ -29,6 +29,9 @@ options:
   night_start: "22:00"
   night_end: "06:00"
   night_view: ""
+  refresh_minutes_charging: 0
+  low_battery_percent: 15
+  show_updated: false
 schema:
   access_token: password
   dashboard: str
@@ -44,3 +47,6 @@ schema:
   night_start: str?
   night_end: str?
   night_view: str?
+  refresh_minutes_charging: int(0,1440)
+  low_battery_percent: int(0,100)
+  show_updated: bool
