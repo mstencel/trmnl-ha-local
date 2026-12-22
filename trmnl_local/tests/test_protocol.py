@@ -476,3 +476,57 @@ async def test_report_is_saved_without_the_key(night_env):
     headers = e.store.get(MAC).headers
     assert headers["Percent-Charged"] == "77" and headers["RSSI"] == "-60"
     assert "Access-Token" not in headers and "ID" not in headers
+
+
+# --- review fixes: bounded waits, tap detection with changing refresh ----------------------
+
+
+async def test_hung_helper_read_does_not_stall_the_device(night_env, monkeypatch):
+    import time as _time
+    from app import protocol
+    monkeypatch.setattr(protocol, "HELPER_TIMEOUT", 0.05)
+    e = await night_env(hour=12, view_entity="input_select.v", refresh_entity="input_number.r")
+
+    async def hang(entity_id):
+        await asyncio.sleep(30)
+    e.ha.get_state = hang
+    started = _time.monotonic()
+    body, _ = await e.show(**{"Update-Source": "timer"})
+    assert _time.monotonic() - started < 2
+    assert body["filename"] == e.cache.latest("home")[0] and body["refresh_rate"] == 300
+
+
+async def test_slow_night_render_falls_back_to_cached_image(night_env, monkeypatch):
+    import time as _time
+    from app import protocol
+    monkeypatch.setattr(protocol, "RENDER_WAIT", 0.05)
+
+    async def slow_render(view):
+        await asyncio.sleep(30)
+    e = await night_env(hour=2, render_now=slow_render)
+    device = e.store.get(MAC)
+    device.last_request = device.view_since = at_utc(22) - 86400
+    e.store.save(device)
+    started = _time.monotonic()
+    body, png = await e.show(**{"Update-Source": "button"})
+    assert _time.monotonic() - started < 2
+    assert png.getpixel((10, 10)) == 255                     # home's cached image
+
+
+async def test_tap_detection_uses_the_interval_the_device_was_given(night_env):
+    e = await night_env(hour=12, refresh_entity="input_number.r")
+    e.ha.entity_states["input_number.r"] = "15"
+    body, _ = await e.show(**{"Update-Source": "timer"})
+    assert body["refresh_rate"] == 900
+    e.ha.entity_states["input_number.r"] = "2"               # an automation speeds it up
+    e.now[0] += 5 * 60                                       # a tap 5 min later, within the 15 given
+    body, png = await e.show(**{"Update-Source": "button"})
+    assert png.getpixel((10, 10)) == 170                     # moved on to energy
+
+
+async def test_absurd_refresh_helper_values_are_clamped(night_env):
+    e = await night_env(hour=12, refresh_entity="input_number.r")
+    for value, expected in (("inf", 300), ("1e400", 300), ("99999", 1440 * 60), ("nan", 300)):
+        e.ha.entity_states["input_number.r"] = value
+        body, _ = await e.show()
+        assert body["refresh_rate"] == expected, value

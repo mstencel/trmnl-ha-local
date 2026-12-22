@@ -136,8 +136,8 @@ devices with their battery. Use it to tune `zoom`, your theme and layouts withou
 The device only fetches at its next wake, so anything below shows within `refresh_minutes`
 (or after a tap); at night it waits until morning.
 
-**Show a view when something happens**: create an `input_select.trmnl_view` with your view names
-plus `auto`, set `view_entity: input_select.trmnl_view`, then:
+**Show a view when something happens**: create an `input_select.trmnl_view` with your view paths
+(as in the view's URL, or its number) plus `auto`, set `view_entity: input_select.trmnl_view`, then:
 
 ```yaml
 automation:
@@ -157,7 +157,8 @@ automation:
 automation, e.g. to 1 while the car is charging.
 
 **React to taps**: left and right taps fire `trmnl_tap` with `device`, `direction` (`next` or
-`previous`) and `view`. The middle tap opens the device's menu and never reaches the add-on.
+`previous`: which side was tapped) and `view`. The middle tap opens the device's menu and never
+reaches the add-on.
 
 ```yaml
 triggers:
@@ -166,13 +167,15 @@ triggers:
     event_data: { direction: previous }
 ```
 
-**Alert when the device goes quiet** (flat battery, out of Wi-Fi):
+**Alert when the device goes quiet** (flat battery, out of Wi-Fi). Use a limit longer than your
+night window, since the device sleeps through the night:
 
 ```yaml
 triggers:
   - trigger: template
     value_template: >
-      {{ now() - as_datetime(states('sensor.trmnl_<id>_last_seen')) > timedelta(minutes=30) }}
+      {% set seen = as_datetime(states('sensor.trmnl_<id>_last_seen'), None) %}
+      {{ seen is not none and now() - seen > timedelta(hours=9) }}
 ```
 
 ## Designing for e-ink

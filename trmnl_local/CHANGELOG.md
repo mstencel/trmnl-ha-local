@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+- New option `orientation`: hang the screen in portrait, or upside down. The dashboard is laid
+  out to match, and the preview shows it the way it hangs.
+- The device never waits long: reading the view and refresh helpers is limited to 2 seconds, and a
+  screenshot taken for a tap at night to 8 seconds (the last image is sent instead). Before, a
+  slow Home Assistant could make the device retry, and each retry skipped a view.
+- Taps are recognized correctly after `refresh_entity` changes the refresh interval.
+- A refresh helper set to an absurd value (like `inf`) no longer breaks every check-in.
+- README: the "device goes quiet" alert no longer fires every night.
+
 ## 0.5.0
 
 - **Preview page** in Home Assistant's sidebar ("TRMNL"): every view exactly as the device gets

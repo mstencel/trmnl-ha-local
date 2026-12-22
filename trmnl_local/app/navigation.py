@@ -11,9 +11,9 @@ def tap_direction(device: Device, update_source: str | None, special_function: s
     """"next" or "previous" if the request is a touch-bar tap, else None."""
     if special_function == "rewind":
         return "previous"
-    if update_source in TAP_SOURCES and (
-        device.last_request == 0 or now - device.last_request < refresh_minutes * 60
-    ):
+    # A tap comes before the next timer wake; judge by the interval the device was actually given
+    window = device.refresh_seconds or refresh_minutes * 60
+    if update_source in TAP_SOURCES and (device.last_request == 0 or now - device.last_request < window):
         return "next"
     return None
 

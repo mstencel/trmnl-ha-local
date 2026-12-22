@@ -17,6 +17,7 @@ class Device:
     view_since: float = 0.0  # epoch s the current view was first shown
     last_request: float = 0.0  # epoch s of the last /api/display
     headers: dict[str, str] = field(default_factory=dict)  # its last report (battery, Wi-Fi, ...)
+    refresh_seconds: int = 0  # the daytime refresh it was last given; 0 = not known yet
 
 
 class DeviceStore:

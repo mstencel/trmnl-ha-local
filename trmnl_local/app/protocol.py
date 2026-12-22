@@ -6,6 +6,7 @@ pairing on either (resetDeviceCredentials in the firmware's src/setup_session.cp
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
@@ -25,6 +26,10 @@ log = logging.getLogger(__name__)
 STATUS_VIEW = "__status__"
 ANNOTATED_VIEW = "__annotated__"
 MIN_NIGHT_SLEEP = 60
+MAX_REFRESH_MINUTES = 1440
+# The device gives up on a request after 15 s and retries; every answer must come well before that
+HELPER_TIMEOUT = 2.0
+RENDER_WAIT = 8.0
 LOG_LIMIT = 4096
 
 
@@ -81,7 +86,7 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         if not entity_id:
             return None
         try:
-            return await ha.get_state(entity_id)
+            return await asyncio.wait_for(ha.get_state(entity_id), HELPER_TIMEOUT)
         except Exception as err:
             log.warning("Could not read %s (%s)", entity_id, type(err).__name__)
             return None
@@ -117,13 +122,14 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         refresh_minutes = (settings.refresh_minutes_charging
                            if charging and settings.refresh_minutes_charging > 0
                            else settings.refresh_minutes)
+        helper_refresh, picked = await asyncio.gather(
+            helper_state(settings.refresh_entity), helper_state(settings.view_entity))
         try:  # a helper entity can set the daytime refresh; 0 or not a number = not set
-            helper_minutes = float(await helper_state(settings.refresh_entity))
-            if helper_minutes > 0:
-                refresh_minutes = max(1, round(helper_minutes))
+            helper_minutes = float(helper_refresh)
+            if math.isfinite(helper_minutes) and helper_minutes > 0:
+                refresh_minutes = min(MAX_REFRESH_MINUTES, max(1, round(helper_minutes)))
         except (TypeError, ValueError):
             pass
-        picked = await helper_state(settings.view_entity)
         direction = tap_direction(device, update_source, special_function, now, refresh_minutes)
         if night_end and update_source in TAP_SOURCES and direction is None:
             direction = "next"  # a tap after hours asleep shows fresh values of the current view
@@ -138,6 +144,7 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         device.view_index = index
         device.last_request = now
         device.headers = report(request.headers)
+        device.refresh_seconds = refresh_minutes * 60
         store.save(device)
 
         shown = names[index] if names else None
@@ -146,7 +153,17 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         if picked and (picked in names or picked == settings.night_view):
             shown = picked  # picked by a Home Assistant helper
         if night_end and tapped and shown and render_now:
-            await render_now(shown)  # nothing is rendered at night; take a fresh one for the tap
+            # Nothing is rendered at night: take a fresh one for the tap, but don't keep the device
+            # waiting; if it takes too long, the cached image goes now and the render finishes later
+            task = asyncio.ensure_future(render_now(shown))
+            background.add(task)
+            task.add_done_callback(background.discard)
+            try:
+                await asyncio.wait_for(asyncio.shield(task), RENDER_WAIT)
+            except asyncio.TimeoutError:
+                log.info("Night render of %s is slow; sending the cached image", shown)
+            except Exception:
+                log.exception("Night render of %s failed", shown)
         latest = cache.latest(shown) if shown else None
         filename = latest[0] if latest else status_image()
         refresh_rate = refresh_minutes * 60
