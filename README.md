@@ -72,6 +72,10 @@ the screen works best.
 
 ## Development
 
+**Releasing:** bump `version` in `config.yaml` and add a `## <version>` entry at the top of
+`CHANGELOG.md` (HA shows it on the update screen), then push. GitHub runs the tests, checks the
+changelog entry and publishes the images.
+
 ```
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt

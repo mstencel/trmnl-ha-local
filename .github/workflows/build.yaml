@@ -18,6 +18,10 @@ jobs:
         working-directory: trmnl_local
     steps:
       - uses: actions/checkout@v7
+      - name: Changelog has an entry for this version
+        run: |
+          version=$(sed -n 's/^version: *"\(.*\)"/\1/p' config.yaml)
+          grep -q "^## $version\$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $version' entry"; exit 1; }
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"

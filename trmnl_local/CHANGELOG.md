@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.4.0
+
+- New option `refresh_minutes_charging`: update more often while the device is on USB power.
+- New option `low_battery_percent` (default 15 %): the screen asks to be charged when the battery
+  runs low.
+- New option `show_updated`: show "Updated HH:MM" in the bottom-right corner.
+- Every option now has a name and description in the Configuration tab.
+- The add-on stops and restarts at once, and leftover browser processes are cleaned up.
+- Text on the add-on's own screens uses a proper font.
+
+## 0.3.0
+
+- Installs and updates download a ready-made image instead of building on your machine, which
+  takes a minute instead of 5–15 minutes on a Raspberry Pi.
+
+## 0.2.0
+
+- A device that was paired before (add-on reinstalled, HA restored) reconnects by itself while
+  pairing mode is on, without going through the device's setup portal.
+- The `dashboard` option also accepts a pasted address like `http://ha:8123/my-dashboard`.
+- Night mode: `night_start`, `night_end` and an optional `night_view`. The device sleeps through
+  the night and shows "Sleeping until 06:00 · updated 22:04".
+- The log names each view as it is rendered, and says why reading the dashboard failed.
+
+## 0.1.0
+
+- First release: shows a Home Assistant dashboard on a TRMNL X, fully local.
+- Right and left taps on the touch bar move between the dashboard's views.
+- The device's battery, charging state, Wi-Fi signal and firmware appear as HA entities.
+- `zoom` option for readable text, HA's default dashboard (`lovelace`) supported, a clear message
+  when the access token is wrong.
