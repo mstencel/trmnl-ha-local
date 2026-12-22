@@ -52,3 +52,8 @@ async def test_run_forever_survives_errors(monkeypatch):
         await asyncio.sleep(0)
     task.cancel()
     assert calls["n"] >= 2 and rendered
+
+
+async def test_refresh_views_logs_why(caplog):
+    await refresh_views(FakeHa([HaError("lovelace/config failed: config_not_found")]), "d", [])
+    assert "config_not_found" in caplog.text

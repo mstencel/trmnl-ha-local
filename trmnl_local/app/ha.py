@@ -55,6 +55,7 @@ class HaClient:
             await ws.send_json(request)
             msg = await ws.receive_json()
             if not msg.get("success"):
-                raise HaError(f"lovelace/config failed: {msg.get('error')}")
+                error = msg.get("error") or {}
+                raise HaError(f"lovelace/config failed: {error.get('code')} ({error.get('message')})")
         views = msg["result"].get("views", [])
         return [v.get("path") or str(i) for i, v in enumerate(views)]

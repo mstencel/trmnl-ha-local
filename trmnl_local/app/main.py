@@ -9,7 +9,7 @@ from aiohttp import web
 
 from .cache import ViewCache
 from .config import load_settings
-from .ha import HaClient
+from .ha import HaClient, HaError
 from .protocol import create_app
 from .renderer import Renderer
 from .store import DeviceStore
@@ -23,6 +23,9 @@ async def refresh_views(ha: HaClient, dashboard: str, views: list[str]) -> None:
     """Re-reads the dashboard's views into views; keeps the old list if HA can't be reached."""
     try:
         fresh = await ha.dashboard_views(dashboard)
+    except HaError as err:  # its message names only the request and HA's error code, no token
+        log.warning("Could not read dashboard %s: %s; keeping %s", dashboard, err, views)
+        return
     except Exception as err:
         log.warning("Could not read dashboard %s (%s); keeping %s", dashboard, type(err).__name__, views)
         return
