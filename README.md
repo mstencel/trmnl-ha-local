@@ -197,11 +197,36 @@ triggers:
 
 ## Designing for e-ink
 
-- Use a light, high-contrast theme. Colors become grays.
+- Use a light, high-contrast theme and leave `dark_mode` off: colors become grays, and a mostly
+  black screen leaves more ghosting on e-ink.
 - With the default `zoom` of 2, design for a 936×702 layout (702×936 in portrait). Large
   numbers read best.
 - A panel or grid view sized for the screen works better than a scrolling masonry view.
 - Put the battery entity on a view so you can see it on the device.
+
+**An e-ink theme.** HA's default theme has light-gray cards, thin gray text and shadows, which
+come out washed-out in 16 grays. Add this theme to `configuration.yaml`, restart Home Assistant
+(or call `frontend.reload_themes`), set `theme: eink` in the add-on and press **Render all now**
+in the TRMNL sidebar. It only affects the screenshots; your own Home Assistant keeps its theme.
+
+```yaml
+frontend:
+  themes:
+    eink:
+      primary-background-color: "#ffffff"
+      secondary-background-color: "#ffffff"
+      card-background-color: "#ffffff"
+      ha-card-background: "#ffffff"
+      ha-card-box-shadow: "none"
+      ha-card-border-width: "2px"
+      ha-card-border-color: "#000000"
+      primary-text-color: "#000000"
+      secondary-text-color: "#333333"
+      divider-color: "#000000"
+      state-icon-color: "#000000"
+      primary-color: "#000000"
+      accent-color: "#000000"
+```
 
 ## Endpoints
 

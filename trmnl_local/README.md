@@ -80,6 +80,31 @@ the screen works best.
   dashboards have no views: take control of the dashboard (⋮ → Edit) first.
 - **New or removed views** are picked up on the next render cycle (`render_seconds`).
 
+## An e-ink theme
+
+Set `theme: eink` after adding this to `configuration.yaml` (then restart Home Assistant or call
+`frontend.reload_themes`). It only affects the screenshots. Leave `dark_mode` off: a mostly black
+screen leaves more ghosting on e-ink.
+
+```yaml
+frontend:
+  themes:
+    eink:
+      primary-background-color: "#ffffff"
+      secondary-background-color: "#ffffff"
+      card-background-color: "#ffffff"
+      ha-card-background: "#ffffff"
+      ha-card-box-shadow: "none"
+      ha-card-border-width: "2px"
+      ha-card-border-color: "#000000"
+      primary-text-color: "#000000"
+      secondary-text-color: "#333333"
+      divider-color: "#000000"
+      state-icon-color: "#000000"
+      primary-color: "#000000"
+      accent-color: "#000000"
+```
+
 ## Development
 
 **Releasing:** bump `version` in `config.yaml` and add a `## <version>` entry at the top of
