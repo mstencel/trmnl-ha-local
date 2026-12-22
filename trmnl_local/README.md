@@ -106,6 +106,13 @@ frontend:
       accent-color: "#000000"
 ```
 
+## Verified with
+
+TRMNL X with an unmodified firmware, Home Assistant OS (December 2026), default `zoom` 2 and the
+e-ink theme above: HA's toolbar is fully hidden, text is readable, and grays render cleanly.
+Device pairing, dashboard views and the battery entities work. Night mode is not yet checked on
+the device.
+
 ## Development
 
 **Releasing:** bump `version` in `config.yaml` and add a `## <version>` entry at the top of
