@@ -58,8 +58,10 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 - **No redraw when nothing changed**: images are named by their content, so the device skips them.
 - **Safe pairing**: a device can only pair while pairing mode is on, and it turns itself off after.
   A device that was paired before reconnects by itself after a reinstall or restore.
-- **Preview page** in Home Assistant's sidebar: every view exactly as the device gets it.
-- **Automations**: let helpers pick the view or the refresh interval, and react to taps.
+- **Preview page** in Home Assistant's sidebar: every view exactly as the device gets it, with
+  **Render now** buttons.
+- **Automations**: let helpers pick the view or the refresh interval, re-render on demand with a
+  `trmnl_render` event, and react to taps.
 - **Light on your server**: no screenshots at night while the device sleeps.
 - **Fast install**: prebuilt images for Raspberry Pi (aarch64) and PCs (amd64).
 
@@ -130,6 +132,7 @@ Home Assistant doesn't keep them across its restarts; the add-on re-sends them w
 The add-on adds **TRMNL** to Home Assistant's sidebar. It shows every view exactly as the device
 gets it (1872×1404, 16 grays), when it was rendered, how long it took and the last error, plus your
 devices with their battery. Use it to tune `zoom`, your theme and layouts without waking the device.
+**Render now** (per view) and **Render all now** take fresh screenshots right away.
 
 ## Automations
 
@@ -165,6 +168,20 @@ triggers:
   - trigger: event
     event_type: trmnl_tap
     event_data: { direction: previous }
+```
+
+**Render the latest values right after they change**: fire a `trmnl_render` event (all views, or
+one with `view`). The device picks the new image up at its next wake or tap.
+
+```yaml
+automation:
+  - alias: TRMNL renders the energy view when the daily total updates
+    triggers:
+      - trigger: state
+        entity_id: sensor.energy_today
+    actions:
+      - event: trmnl_render
+        event_data: { view: energy }
 ```
 
 **Alert when the device goes quiet** (flat battery, out of Wi-Fi). Use a limit longer than your

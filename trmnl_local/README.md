@@ -52,6 +52,8 @@ On the device, tap the right of the touch bar for the next view and the left for
 ## Preview
 
 Open **TRMNL** in Home Assistant's sidebar to see every view exactly as the device gets it.
+**Render now** takes a fresh screenshot right away. From an automation, fire the event
+`trmnl_render` (optionally with `view: <path>`) to do the same.
 
 ## Device sensors
 

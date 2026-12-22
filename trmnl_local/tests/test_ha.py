@@ -35,7 +35,14 @@ async def supervisor(aiohttp_server):
             return ws
         await ws.send_json({"type": "auth_ok"})
         msg = await ws.receive_json()
-        calls.append(("WS", msg["type"], msg.get("url_path"), None))
+        calls.append(("WS", msg["type"], msg.get("url_path") or msg.get("event_type"), None))
+        if msg["type"] == "subscribe_events":
+            await ws.send_json({"id": msg["id"], "type": "result", "success": True, "result": None})
+            for data in state.get("events", []):
+                await ws.send_json({"id": msg["id"], "type": "event",
+                                    "event": {"event_type": msg["event_type"], "data": data}})
+            await ws.close()
+            return ws
         await ws.send_json({"id": msg["id"], "type": "result", "success": True,
                             "result": {"views": state["views"]}})
         await ws.close()
@@ -105,3 +112,12 @@ async def test_fire_event(client, supervisor):
     _, calls, _ = supervisor
     await client.fire_event("trmnl_tap", {"direction": "next"})
     assert calls[-1] == ("POST", "/core/api/events/trmnl_tap", "Bearer tok", {"direction": "next"})
+
+
+
+async def test_listen_yields_event_data(client, supervisor):
+    _, calls, state = supervisor
+    state["events"] = [{"view": "home"}, {}]
+    received = [data async for data in client.listen("trmnl_render")]
+    assert received == [{"view": "home"}, {}]
+    assert ("WS", "subscribe_events", "trmnl_render", None) in calls

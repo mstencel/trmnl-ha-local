@@ -1,8 +1,10 @@
 """The preview page in Home Assistant's sidebar (ingress): what each view looks like on the device."""
 
+import asyncio
 import html
 import io
-from collections.abc import Callable
+import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from aiohttp import web
@@ -13,6 +15,8 @@ from .cache import ViewCache
 from .imaging import upright
 from .store import DeviceStore
 
+log = logging.getLogger(__name__)
+
 INGRESS_PROXY = "172.30.32.2"  # the only client ingress traffic comes from
 
 STYLE = """
@@ -22,6 +26,8 @@ h1{font-size:22px}h2{font-size:17px;margin:0 0 6px}
 .view img{max-height:85vh;width:auto;max-width:100%}
 .view img{width:100%;border:1px solid #ccc;image-rendering:pixelated}
 .meta{color:#666;font-size:13px;margin:0 0 8px}.error{color:#b00020}
+form{display:inline}button{font:inherit;padding:4px 12px;margin:0 0 8px;cursor:pointer}
+.busy{color:#8a5a00}
 table{border-collapse:collapse;background:#fff}td,th{padding:6px 12px;border-bottom:1px solid #ddd;text-align:left}
 """
 
@@ -32,7 +38,17 @@ def _time(epoch: float | None) -> str:
 
 def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[], list[str]],
                        stats: Callable[[], dict], allowed_ips: tuple[str, ...] = (INGRESS_PROXY,),
-                       orientation: str = "landscape") -> web.Application:
+                       orientation: str = "landscape",
+                       render: Callable[[list[str]], Awaitable[None]] | None = None,
+                       pending: Callable[[], set[str]] = set) -> web.Application:
+    background: set[asyncio.Task] = set()
+
+    def button(label: str, view: str | None = None) -> str:
+        if render is None:
+            return ""
+        field = f'<input type=hidden name=view value="{html.escape(view, quote=True)}">' if view is not None else ""
+        return f'<form method=post action="render">{field}<button>{label}</button></form>'
+
     @web.middleware
     async def only_ingress(request: web.Request, handler):
         if request.remote not in allowed_ips:
@@ -40,8 +56,11 @@ def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[],
         return await handler(request)
 
     async def page(request: web.Request) -> web.Response:
-        parts = [f"<!doctype html><meta charset=utf-8><title>TRMNL Local</title><style>{STYLE}</style>",
-                 "<h1>TRMNL Local — what the device gets</h1>"]
+        busy = pending()
+        refresh = '<meta http-equiv="refresh" content="3">' if busy else ""
+        parts = [f"<!doctype html><meta charset=utf-8>{refresh}<title>TRMNL Local</title><style>{STYLE}</style>",
+                 "<h1>TRMNL Local — what the device gets</h1>", button("Render all now"),
+                 "<p class=meta>New images reach the device at its next wake or tap.</p>"]
         for view in views():
             name = html.escape(view)
             info = stats().get(view, {})
@@ -51,6 +70,7 @@ def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[],
             if latest:
                 meta += f" · {len(latest[1]) // 1024} KB · {html.escape(latest[0])}"
             parts.append(f"<div class=view><h2>{name}</h2><p class=meta>{meta}</p>")
+            parts.append("<p class=busy>Rendering…</p>" if view in busy else button("Render now", view))
             if info.get("error"):
                 parts.append(f"<p class=error>Last render failed: {html.escape(info['error'])}</p>")
             if latest:
@@ -79,7 +99,22 @@ def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[],
             png = buf.getvalue()
         return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "no-store"})
 
+    async def render_request(request: web.Request) -> web.Response:
+        if render is None:
+            raise web.HTTPNotFound()
+        form = await request.post()
+        names = views()
+        if "view" in form:
+            if form["view"] not in names:
+                raise web.HTTPBadRequest(text="Unknown view")
+            names = [form["view"]]
+        task = asyncio.create_task(render(names))  # the page shows progress; don't hold the request
+        background.add(task)
+        task.add_done_callback(background.discard)
+        raise web.HTTPSeeOther(location="./")  # relative, so it stays under the ingress path
+
     app = web.Application(middlewares=[only_ingress])
     app.router.add_get("/", page)
+    app.router.add_post("/render", render_request)
     app.router.add_get("/image/{view}", image)
     return app

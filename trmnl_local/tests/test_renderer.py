@@ -150,3 +150,15 @@ async def test_portrait_is_laid_out_tall_and_turned_for_the_device(ha, renderer_
     assert png.size == (1872, 1404)
     assert png.getpixel((50, 1404 - 50)) == 0     # the layout's top-left box, turned
     assert png.getpixel((50, 50)) == 255
+
+
+
+async def test_pending_while_waiting_and_cleared_after(ha, renderer_for):
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"))
+    first = asyncio.create_task(r.render_view("home"))
+    await asyncio.sleep(0.05)
+    second = asyncio.create_task(r.render_view("energy"))
+    await asyncio.sleep(0.05)
+    assert "energy" in r.pending
+    await asyncio.gather(first, second)
+    assert r.pending == set()

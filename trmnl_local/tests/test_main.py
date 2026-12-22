@@ -108,3 +108,60 @@ async def test_run_forever_skips_renders_while_paused(monkeypatch):
         await asyncio.sleep(0)
     task.cancel()
     assert cycles and rendered == []      # views and sensors still refreshed, no screenshots
+
+
+# --- forced renders ------------------------------------------------------------------------
+
+
+async def test_render_event_for_one_view():
+    from app.main import handle_render_event
+    rendered = []
+
+    async def render_view(view):
+        rendered.append(view)
+    await handle_render_event({"view": "energy"}, ["home", "energy"], render_view)
+    assert rendered == ["energy"]
+
+
+async def test_render_event_without_view_renders_all():
+    from app.main import handle_render_event
+    rendered = []
+
+    async def render_view(view):
+        rendered.append(view)
+    await handle_render_event({}, ["home", "energy"], render_view)
+    assert rendered == ["home", "energy"]
+
+
+async def test_render_event_for_unknown_view_renders_nothing(caplog):
+    from app.main import handle_render_event
+    rendered = []
+
+    async def render_view(view):
+        rendered.append(view)
+    await handle_render_event({"view": "nope"}, ["home"], render_view)
+    assert rendered == [] and "nope" in caplog.text
+
+
+async def test_listener_reconnects_after_errors():
+    from app.main import listen_for_renders
+    seen = []
+
+    class FlakyHa:
+        def __init__(self):
+            self.connects = 0
+
+        async def listen(self, event_type):
+            self.connects += 1
+            if self.connects == 1:
+                raise ConnectionError("HA restarting")
+            yield {"view": "home"}
+
+    async def on_event(data):
+        seen.append(data)
+    ha = FlakyHa()
+    task = asyncio.create_task(listen_for_renders(ha, on_event, retry_seconds=0))
+    for _ in range(50):
+        await asyncio.sleep(0)
+    task.cancel()
+    assert seen and seen[0] == {"view": "home"} and ha.connects >= 2

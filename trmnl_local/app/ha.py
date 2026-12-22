@@ -54,14 +54,32 @@ class HaClient:
         options["pairing_mode"] = on
         await self._request("POST", "/addons/self/options", {"options": options})
 
+    async def _ws_auth(self, ws) -> None:
+        if (await ws.receive_json()).get("type") != "auth_required":
+            raise HaError("unexpected websocket greeting")
+        await ws.send_json({"type": "auth", "access_token": self._token})
+        if (await ws.receive_json()).get("type") != "auth_ok":
+            raise HaError("websocket auth failed")
+
+    async def listen(self, event_type: str):
+        """Yields the data of each event_type event until the connection ends."""
+        async with self._session.ws_connect(self._base.replace("http", "ws", 1) + "/core/websocket",
+                                            heartbeat=30) as ws:
+            await self._ws_auth(ws)
+            await ws.send_json({"id": 1, "type": "subscribe_events", "event_type": event_type})
+            if not (await ws.receive_json()).get("success"):
+                raise HaError(f"subscribing to {event_type} failed")
+            async for msg in ws:
+                if msg.type != aiohttp.WSMsgType.TEXT:
+                    break
+                data = msg.json()
+                if data.get("type") == "event":
+                    yield data["event"].get("data") or {}
+
     async def dashboard_views(self, dashboard: str) -> list[str]:
         url = self._base.replace("http", "ws", 1) + "/core/websocket"
         async with self._session.ws_connect(url) as ws:
-            if (await ws.receive_json()).get("type") != "auth_required":
-                raise HaError("unexpected websocket greeting")
-            await ws.send_json({"type": "auth", "access_token": self._token})
-            if (await ws.receive_json()).get("type") != "auth_ok":
-                raise HaError("websocket auth failed")
+            await self._ws_auth(ws)
             request = {"id": 1, "type": "lovelace/config"}
             if dashboard != DEFAULT_DASHBOARD:  # HA keeps the default dashboard under no url_path
                 request["url_path"] = dashboard

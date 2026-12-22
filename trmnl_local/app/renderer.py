@@ -40,6 +40,7 @@ class Renderer:
         self._page: Page | None = None
         self._width, self._height = layout_size(settings.orientation)  # as it hangs on the wall
         self._lock = asyncio.Lock()  # one page: renders take turns
+        self.pending: set[str] = set()  # views waiting for or being rendered (for the preview page)
         self.stats: dict[str, dict] = {}  # view -> rendered_at, seconds, error (for the preview page)
 
     def _login_script(self) -> str:
@@ -81,11 +82,15 @@ class Renderer:
             await self._launch()
 
     async def render_view(self, view: str) -> None:
-        async with self._lock:
-            started = time.monotonic()
-            error = await self._render(view)
-            self.stats[view] = {"rendered_at": time.time(), "seconds": time.monotonic() - started,
-                                "error": error}
+        self.pending.add(view)
+        try:
+            async with self._lock:
+                started = time.monotonic()
+                error = await self._render(view)
+                self.stats[view] = {"rendered_at": time.time(), "seconds": time.monotonic() - started,
+                                    "error": error}
+        finally:
+            self.pending.discard(view)
 
     async def _render(self, view: str) -> str | None:
         """Renders one view into the cache; returns what went wrong, or None."""

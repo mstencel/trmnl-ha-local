@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- **Render now** buttons in the TRMNL sidebar (per view, and for all views). The page shows
+  "Rendering…" and refreshes itself until the new screenshot is there.
+- Automations can fire the event `trmnl_render` (optionally with `view: <path>`) to take a fresh
+  screenshot right after a value changes. The device gets it at its next wake or tap.
+
 ## 0.6.0
 
 - New option `orientation`: hang the screen in portrait, or upside down. The dashboard is laid

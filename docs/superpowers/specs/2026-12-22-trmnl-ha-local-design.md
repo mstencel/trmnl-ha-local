@@ -263,3 +263,14 @@ Approved by the owner (all six of the reviewed suggestions):
   tap never reaches the add-on (it opens the device's menu locally).
 - Limit, stated to the owner: the add-on can't wake the device; anything from HA shows at the
   device's next wake.
+
+## Addendum (2026-12-22): releases 0.6.0 and 0.7.0
+
+- 0.6.0: `orientation` (landscape, portrait, `_flipped` variants): the dashboard is laid out the way
+  the screen hangs and turned into the panel's landscape frame in the add-on, so the firmware's own
+  one-way portrait handling isn't relied on. Review fixes: helper reads ≤ 2 s, night on-demand
+  render ≤ 8 s (cached image sent instead), so answers stay under the device's 15 s timeout; tap
+  detection uses the refresh the device was given; refresh helper values clamped.
+- 0.7.0: forced renders. Sidebar buttons (POST `render`, 303 back to `./`), and a `trmnl_render`
+  event (optional `view`) caught over HA's websocket with automatic reconnect. The add-on can't
+  wake the device: a forced render reaches it at the next wake or tap.
