@@ -1,0 +1,59 @@
+import pytest
+
+from app.cache import ViewCache
+from app.imaging import encode_for_device, text_screen
+from app.preview import create_preview_app
+from app.store import DeviceStore
+
+
+@pytest.fixture
+def make_client(tmp_path, aiohttp_client):
+    async def make(allowed=("127.0.0.1",), stats=None):
+        cache = ViewCache()
+        cache.put("home", encode_for_device(text_screen("home")))
+        store = DeviceStore(str(tmp_path / "d.json"))
+        d = store.pair("AA:BB")
+        d.headers = {"Percent-Charged": "81"}
+        d.last_request = 1_800_000_000.0
+        store.save(d)
+        app = create_preview_app(store, cache, lambda: ["home", "<b>x</b>"],
+                                 lambda: stats or {}, allowed_ips=allowed)
+        client = await aiohttp_client(app)
+        return client, d
+    return make
+
+
+async def test_page_lists_views_with_images(make_client):
+    client, _ = await make_client(stats={"home": {"rendered_at": 1_800_000_000.0, "seconds": 2.5,
+                                                  "error": None}})
+    resp = await client.get("/")
+    html = await resp.text()
+    assert resp.status == 200
+    assert 'src="image/home?' in html and "2.5 s" in html
+    img = await client.get("/image/home")
+    assert img.status == 200 and img.content_type == "image/png"
+
+
+async def test_page_shows_errors_and_devices(make_client):
+    client, device = await make_client(stats={"home": {"rendered_at": 1.0, "seconds": 30.0,
+                                                       "error": "TimeoutError"}})
+    html = await (await client.get("/")).text()
+    assert "TimeoutError" in html
+    assert device.friendly_id in html and "81 %" in html
+
+
+async def test_view_names_are_escaped(make_client):
+    client, _ = await make_client()
+    html = await (await client.get("/")).text()
+    assert "<b>x</b>" not in html and "&lt;b&gt;x&lt;/b&gt;" in html
+
+
+async def test_unknown_view_image_is_404(make_client):
+    client, _ = await make_client()
+    assert (await client.get("/image/nope")).status == 404
+
+
+async def test_only_the_ingress_proxy_may_open_it(make_client):
+    client, _ = await make_client(allowed=("172.30.32.2",))
+    assert (await client.get("/")).status == 403
+    assert (await client.get("/image/home")).status == 403

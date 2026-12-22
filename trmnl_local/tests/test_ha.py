@@ -8,13 +8,19 @@ from app.ha import HaClient, HaError
 async def supervisor(aiohttp_server):
     calls = []
     state = {"options": {"dashboard": "d", "pairing_mode": True}, "status": 200,
-             "views": [{"path": "home"}, {"title": "Energy"}]}
+             "views": [{"path": "home"}, {"title": "Energy"}],
+             "entity_states": {"input_select.trmnl_view": "energy"}}
 
     async def record(request):
         body = await request.json() if request.can_read_body else None
         calls.append((request.method, request.path, request.headers.get("Authorization"), body))
         if state["status"] != 200:
             return web.Response(status=state["status"])
+        if request.method == "GET" and request.path.startswith("/core/api/states/"):
+            entity = request.path.rsplit("/", 1)[1]
+            if entity not in state["entity_states"]:
+                return web.Response(status=404)
+            return web.json_response({"entity_id": entity, "state": state["entity_states"][entity]})
         if request.path == "/addons/self/info":
             return web.json_response({"result": "ok", "data": {"options": state["options"]}})
         return web.json_response({"result": "ok"})
@@ -87,3 +93,15 @@ async def test_default_dashboard_sends_no_url_path(client, supervisor):
     _, calls, _ = supervisor
     await client.dashboard_views("lovelace")
     assert ("WS", "lovelace/config", None, None) in calls
+
+
+
+async def test_get_state(client, supervisor):
+    assert await client.get_state("input_select.trmnl_view") == "energy"
+    assert await client.get_state("input_select.missing") is None
+
+
+async def test_fire_event(client, supervisor):
+    _, calls, _ = supervisor
+    await client.fire_event("trmnl_tap", {"direction": "next"})
+    assert calls[-1] == ("POST", "/core/api/events/trmnl_tap", "Bearer tok", {"direction": "next"})

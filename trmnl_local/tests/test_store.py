@@ -89,3 +89,19 @@ def test_adopt_keeps_friendly_id_of_known_device(path):
     store = DeviceStore(path)
     first = store.pair("AA:BB")
     assert store.adopt("AA:BB", "other-key-123").friendly_id == first.friendly_id
+
+
+
+def test_headers_persist(path):
+    store = DeviceStore(path)
+    d = store.pair("AA:BB")
+    d.headers = {"Percent-Charged": "80"}
+    store.save(d)
+    assert DeviceStore(path).get("AA:BB").headers == {"Percent-Charged": "80"}
+
+
+def test_loads_store_written_before_headers_existed(path):
+    with open(path, "w") as f:
+        json.dump([{"mac": "AA:BB", "api_key": "k", "friendly_id": "ABCDEF",
+                    "view_index": 0, "view_since": 0.0, "last_request": 0.0}], f)
+    assert DeviceStore(path).get("AA:BB").headers == {}

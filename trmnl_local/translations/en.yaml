@@ -35,6 +35,15 @@ configuration:
   show_updated:
     name: Show update time
     description: Shows "Updated HH:MM" in the bottom-right corner. The screen then redraws on every wake, which uses more battery.
+  settle_seconds:
+    name: Settle delay (seconds)
+    description: How long to wait after the dashboard loads before the screenshot. Raise it if charts or calendars appear half-drawn.
+  view_entity:
+    name: View helper
+    description: An entity (e.g. input_select.trmnl_view) whose state, when it is the name of a view, makes the device show that view at its next wake. Any other state = normal behavior.
+  refresh_entity:
+    name: Refresh helper
+    description: An entity (e.g. input_number.trmnl_refresh) whose number, when above 0, sets the daytime refresh interval in minutes.
   theme:
     name: Theme
     description: An HA theme to render the dashboard with; a light, high-contrast theme suits e-ink best.

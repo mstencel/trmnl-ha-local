@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- **Preview page** in Home Assistant's sidebar ("TRMNL"): every view exactly as the device gets
+  it, when it was rendered, how long it took, the last error, and your devices.
+- The device's entities come back within a minute after Home Assistant restarts, with the real
+  "last seen" time.
+- No screenshots at night while the device sleeps (they resume 5 minutes before morning); a tap
+  at night takes a fresh one.
+- New option `settle_seconds`: wait longer before the screenshot for cards that draw late.
+- New option `view_entity`: let a helper (e.g. an `input_select`) pick the view, for automations.
+- New option `refresh_entity`: let a helper (e.g. an `input_number`) set the refresh interval.
+- Left and right taps fire a `trmnl_tap` event for automations.
+
 ## 0.4.0
 
 - New option `refresh_minutes_charging`: update more often while the device is on USB power.

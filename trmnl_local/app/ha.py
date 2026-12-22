@@ -31,6 +31,19 @@ class HaClient:
         await self._request("POST", f"/core/api/states/{entity_id}",
                             {"state": state, "attributes": attributes})
 
+    async def get_state(self, entity_id: str) -> str | None:
+        """The entity's state, or None if HA doesn't know the entity."""
+        async with self._session.get(f"{self._base}/core/api/states/{entity_id}",
+                                     headers=self._headers) as resp:
+            if resp.status == 404:
+                return None
+            if resp.status >= 300:
+                raise HaError(f"GET /core/api/states/{entity_id} -> HTTP {resp.status}")
+            return (await resp.json()).get("state")
+
+    async def fire_event(self, event_type: str, data: dict) -> None:
+        await self._request("POST", f"/core/api/events/{event_type}", data)
+
     async def notify(self, title: str, message: str) -> None:
         await self._request("POST", "/core/api/services/persistent_notification/create",
                             {"title": title, "message": message})

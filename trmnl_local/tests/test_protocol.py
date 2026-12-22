@@ -18,6 +18,17 @@ class FakeHa:
         self.pairing_mode_calls = []
         self.notifications = []
         self.states = {}
+        self.entity_states = {}
+        self.events = []
+        self.fail_get_state = False
+
+    async def get_state(self, entity_id):
+        if self.fail_get_state:
+            raise RuntimeError("HA down")
+        return self.entity_states.get(entity_id)
+
+    async def fire_event(self, event_type, data):
+        self.events.append((event_type, data))
 
     async def set_pairing_mode(self, on):
         self.pairing_mode_calls.append(on)
@@ -198,7 +209,8 @@ def at_utc(h, m=0):
 
 @pytest.fixture
 def night_env(tmp_path, aiohttp_client):
-    async def make(night_view="night", views=("home", "night", "energy"), hour=23, **options):
+    async def make(night_view="night", views=("home", "night", "energy"), hour=23, render_now=None,
+                   **options):
         e = Env()
         e.bodies = []
         options.setdefault("night_start", "22:00")
@@ -212,7 +224,7 @@ def night_env(tmp_path, aiohttp_client):
         e.now = [at_utc(hour)]
         e.client = await aiohttp_client(create_app(
             e.settings, e.store, e.cache, e.ha, lambda: list(views), clock=lambda: e.now[0],
-            local_time=lambda t: datetime.fromtimestamp(t, timezone.utc)))
+            local_time=lambda t: datetime.fromtimestamp(t, timezone.utc), render_now=render_now))
         e.key = e.store.pair(MAC).api_key
 
         async def show(**headers):
@@ -367,3 +379,100 @@ async def test_plain_image_by_default(night_env):
     e = await night_env(hour=12)
     body, _ = await e.show()
     assert body["filename"] == e.cache.latest("home")[0]
+
+
+
+# --- control from Home Assistant: view and refresh helpers, tap events ---------------------
+
+
+async def settle():
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+async def test_view_entity_picks_the_view(night_env):
+    e = await night_env(hour=12, view_entity="input_select.trmnl_view")
+    e.ha.entity_states["input_select.trmnl_view"] = "energy"
+    body, _ = await e.show(**{"Update-Source": "timer"})
+    assert body["filename"] == e.cache.latest("energy")[0]
+    e.ha.entity_states["input_select.trmnl_view"] = "night"   # the night view may be picked too
+    body, _ = await e.show(**{"Update-Source": "timer"})
+    assert body["filename"] == e.cache.latest("night")[0]
+
+
+async def test_view_entity_other_states_mean_normal(night_env):
+    e = await night_env(hour=12, view_entity="input_select.trmnl_view")
+    e.ha.entity_states["input_select.trmnl_view"] = "auto"
+    body, _ = await e.show(**{"Update-Source": "timer"})
+    assert body["filename"] == e.cache.latest("home")[0]
+    e.ha.fail_get_state = True
+    body, _ = await e.show(**{"Update-Source": "timer"})
+    assert body["filename"] == e.cache.latest("home")[0]
+
+
+async def test_refresh_entity_sets_day_refresh(night_env):
+    e = await night_env(hour=12, refresh_entity="input_number.trmnl_refresh",
+                        refresh_minutes_charging=1)
+    e.ha.entity_states["input_number.trmnl_refresh"] = "2.0"
+    body, _ = await e.show(**{"USB-Connected": "true"})
+    assert body["refresh_rate"] == 120
+    for bad in ("0", "unavailable"):
+        e.ha.entity_states["input_number.trmnl_refresh"] = bad
+        body, _ = await e.show(**{"USB-Connected": "false"})
+        assert body["refresh_rate"] == 300
+
+
+async def test_night_sleep_wins_over_refresh_entity(night_env):
+    e = await night_env(hour=23, refresh_entity="input_number.trmnl_refresh")
+    e.ha.entity_states["input_number.trmnl_refresh"] = "1"
+    body, _ = await e.show(**{"Update-Source": "timer"})
+    assert body["refresh_rate"] == 7 * 3600
+
+
+async def test_taps_fire_events(night_env):
+    e = await night_env(hour=12)
+    friendly = e.store.get(MAC).friendly_id
+    await e.show(**{"Update-Source": "button"})
+    e.now[0] += 5
+    await e.show(**{"Update-Source": "button", "special_function": "rewind"})
+    e.now[0] += 5
+    await e.show(**{"Update-Source": "timer"})
+    await settle()
+    assert e.ha.events == [
+        ("trmnl_tap", {"device": friendly, "direction": "next", "view": "energy"}),
+        ("trmnl_tap", {"device": friendly, "direction": "previous", "view": "home"}),
+    ]
+
+
+async def test_night_tap_renders_on_demand(night_env):
+    rendered = []
+
+    async def render_now(view):
+        rendered.append(view)
+    e = await night_env(hour=2, render_now=render_now)
+    device = e.store.get(MAC)
+    device.last_request = device.view_since = at_utc(22) - 86400
+    e.store.save(device)
+    await e.show(**{"Update-Source": "button"})   # first tap after hours asleep: current view
+    assert rendered == ["home"]
+    e.now[0] += 3600
+    await e.show(**{"Update-Source": "timer"})    # not a tap: no on-demand render
+    assert rendered == ["home"]
+
+
+async def test_day_tap_does_not_render_on_demand(night_env):
+    rendered = []
+
+    async def render_now(view):
+        rendered.append(view)
+    e = await night_env(hour=12, render_now=render_now)
+    await e.show(**{"Update-Source": "button"})
+    assert rendered == []
+
+
+async def test_report_is_saved_without_the_key(night_env):
+    e = await night_env(hour=12)
+    await e.show(**{"Percent-Charged": "77", "RSSI": "-60"})
+    headers = e.store.get(MAC).headers
+    assert headers["Percent-Charged"] == "77" and headers["RSSI"] == "-60"
+    assert "Access-Token" not in headers and "ID" not in headers

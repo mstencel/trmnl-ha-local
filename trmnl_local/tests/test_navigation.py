@@ -1,4 +1,4 @@
-from app.navigation import choose_view
+from app.navigation import choose_view, tap_direction
 from app.store import Device
 
 
@@ -58,3 +58,11 @@ def test_index_beyond_view_count_wraps():
 
 def test_no_views():
     assert pick(dev(), "button", None, 1100, count=0) == 0
+
+
+
+def test_tap_direction():
+    assert tap_direction(dev(), "button", None, 1100, 5) == "next"
+    assert tap_direction(dev(), "button", "rewind", 1100, 5) == "previous"
+    assert tap_direction(dev(), "timer", None, 1100, 5) is None
+    assert tap_direction(dev(), "button", None, 1000 + 300, 5) is None  # refresh due while awake

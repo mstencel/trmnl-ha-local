@@ -1,5 +1,5 @@
 name: TRMNL Local
-version: "0.4.0"
+version: "0.5.0"
 slug: trmnl_local
 description: Show Home Assistant dashboards on a TRMNL X, fully local
 url: https://github.com/mstencel/trmnl-ha-local
@@ -11,6 +11,10 @@ startup: application
 init: true
 hassio_api: true
 homeassistant_api: true
+ingress: true
+ingress_port: 8098
+panel_icon: mdi:tablet-dashboard
+panel_title: TRMNL
 ports:
   8099/tcp: 8099
 ports_description:
@@ -32,6 +36,9 @@ options:
   refresh_minutes_charging: 0
   low_battery_percent: 15
   show_updated: false
+  settle_seconds: 1.5
+  view_entity: ""
+  refresh_entity: ""
 schema:
   access_token: password
   dashboard: str
@@ -50,3 +57,6 @@ schema:
   refresh_minutes_charging: int(0,1440)
   low_battery_percent: int(0,100)
   show_updated: bool
+  settle_seconds: float(0,30)
+  view_entity: str?
+  refresh_entity: str?

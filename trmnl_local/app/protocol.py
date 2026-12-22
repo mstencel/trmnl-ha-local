@@ -7,16 +7,16 @@ pairing on either (resetDeviceCredentials in the firmware's src/setup_session.cp
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 
 from aiohttp import web
 
 from .cache import ViewCache
 from .config import Settings
-from .entities import build_entities, is_charging
+from .entities import build_entities, is_charging, report
 from .imaging import annotate, encode_for_device, text_screen
-from .navigation import TAP_SOURCES, choose_view
+from .navigation import TAP_SOURCES, choose_view, tap_direction
 from .night import night_until
 from .store import Device, DeviceStore
 
@@ -30,7 +30,8 @@ LOG_LIMIT = 4096
 
 def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
                views: Callable[[], list[str]], clock: Callable[[], float] = time.time,
-               local_time: Callable[[float], datetime] = lambda t: datetime.fromtimestamp(t).astimezone()
+               local_time: Callable[[float], datetime] = lambda t: datetime.fromtimestamp(t).astimezone(),
+               render_now: Callable[[str], Awaitable[None]] | None = None
                ) -> web.Application:
     state = {"pairing_mode": settings.pairing_mode}
     background: set[asyncio.Task] = set()
@@ -76,6 +77,22 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         except Exception:
             log.exception("Could not update the TRMNL entities in Home Assistant")
 
+    async def helper_state(entity_id: str) -> str | None:
+        if not entity_id:
+            return None
+        try:
+            return await ha.get_state(entity_id)
+        except Exception as err:
+            log.warning("Could not read %s (%s)", entity_id, type(err).__name__)
+            return None
+
+    async def fire_tap(device: Device, direction: str, view: str | None) -> None:
+        try:
+            await ha.fire_event("trmnl_tap", {"device": device.friendly_id, "direction": direction,
+                                              "view": view})
+        except Exception:
+            log.exception("Could not fire the trmnl_tap event")
+
     def status_image() -> str:
         latest = cache.latest(STATUS_VIEW)
         if latest:
@@ -100,6 +117,16 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         refresh_minutes = (settings.refresh_minutes_charging
                            if charging and settings.refresh_minutes_charging > 0
                            else settings.refresh_minutes)
+        try:  # a helper entity can set the daytime refresh; 0 or not a number = not set
+            helper_minutes = float(await helper_state(settings.refresh_entity))
+            if helper_minutes > 0:
+                refresh_minutes = max(1, round(helper_minutes))
+        except (TypeError, ValueError):
+            pass
+        picked = await helper_state(settings.view_entity)
+        direction = tap_direction(device, update_source, special_function, now, refresh_minutes)
+        if night_end and update_source in TAP_SOURCES and direction is None:
+            direction = "next"  # a tap after hours asleep shows fresh values of the current view
 
         if night_end and not tapped:
             index = device.view_index % len(names) if names else 0
@@ -110,11 +137,16 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
             device.view_since = now
         device.view_index = index
         device.last_request = now
+        device.headers = report(request.headers)
         store.save(device)
 
         shown = names[index] if names else None
         if night_end and not tapped and settings.night_view:
             shown = settings.night_view
+        if picked and (picked in names or picked == settings.night_view):
+            shown = picked  # picked by a Home Assistant helper
+        if night_end and tapped and shown and render_now:
+            await render_now(shown)  # nothing is rendered at night; take a fresh one for the tap
         latest = cache.latest(shown) if shown else None
         filename = latest[0] if latest else status_image()
         refresh_rate = refresh_minutes * 60
@@ -145,6 +177,8 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         if special_function == "rewind":
             body["action"] = "guest_mode"
         spawn(push_entities(device, dict(request.headers)))
+        if direction:
+            spawn(fire_tap(device, direction, shown))
         return web.json_response(body)
 
     async def image(request: web.Request) -> web.Response:

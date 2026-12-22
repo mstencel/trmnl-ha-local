@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from app.night import night_until
+from app.night import night_until, rendering_paused
 
 
 def at(h, m, day=22):
@@ -31,3 +31,13 @@ def test_off_when_empty_equal_or_invalid():
     assert night_until(at(23, 0), "22:00", "22:00") is None
     assert night_until(at(23, 0), "25:00", "06:00") is None
     assert night_until(at(23, 0), "late", "06:00") is None
+
+
+
+def test_rendering_pauses_at_night_and_resumes_before_morning():
+    assert not rendering_paused(at(21, 59), "22:00", "06:00")   # last renders before the night
+    assert rendering_paused(at(22, 0), "22:00", "06:00")
+    assert rendering_paused(at(5, 54), "22:00", "06:00")
+    assert not rendering_paused(at(5, 56), "22:00", "06:00")    # fresh images for the 06:00 wake
+    assert not rendering_paused(at(12, 0), "22:00", "06:00")
+    assert not rendering_paused(at(23, 0), "", "06:00")

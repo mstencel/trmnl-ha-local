@@ -5,7 +5,7 @@ import hmac
 import json
 import os
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -16,6 +16,7 @@ class Device:
     view_index: int = 0
     view_since: float = 0.0  # epoch s the current view was first shown
     last_request: float = 0.0  # epoch s of the last /api/display
+    headers: dict[str, str] = field(default_factory=dict)  # its last report (battery, Wi-Fi, ...)
 
 
 class DeviceStore:
@@ -29,6 +30,9 @@ class DeviceStore:
                     self._devices[device.mac] = device
         except FileNotFoundError:
             pass
+
+    def devices(self) -> list[Device]:
+        return list(self._devices.values())
 
     def get(self, mac: str) -> Device | None:
         return self._devices.get(mac.upper())

@@ -25,3 +25,12 @@ def night_until(local_now: datetime, start: str, end: str) -> datetime | None:
     if t < e:
         return end_today
     return None
+
+
+RENDER_LEAD = timedelta(minutes=5)
+
+
+def rendering_paused(local_now: datetime, start: str, end: str) -> bool:
+    """No screenshots at night; they resume RENDER_LEAD before night_end for the morning wake."""
+    return (night_until(local_now, start, end) is not None
+            and night_until(local_now + RENDER_LEAD, start, end) is not None)

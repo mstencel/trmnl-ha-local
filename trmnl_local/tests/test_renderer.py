@@ -1,3 +1,4 @@
+import asyncio
 import io
 
 import pytest
@@ -122,3 +123,19 @@ async def test_logs_each_rendered_view(ha, renderer_for, caplog):
     r = await renderer_for(str(ha.make_url("")).rstrip("/"))
     await r.render_view("home")
     assert "Rendered /d/home" in caplog.text
+
+
+
+async def test_records_render_stats(ha, renderer_for):
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"))
+    await r.render_view("home")
+    assert r.stats["home"]["error"] is None and r.stats["home"]["seconds"] > 0
+    await ha.close()
+    await r.render_view("home")
+    assert r.stats["home"]["error"]
+
+
+async def test_concurrent_renders_take_turns(ha, renderer_for):
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"))
+    await asyncio.gather(r.render_view("home"), r.render_view("energy"))
+    assert r.stats["home"]["error"] is None and r.stats["energy"]["error"] is None

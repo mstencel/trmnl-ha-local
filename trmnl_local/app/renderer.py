@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 
 from PIL import Image
@@ -16,7 +17,6 @@ from .imaging import HEIGHT, WIDTH, encode_for_device, text_screen
 log = logging.getLogger(__name__)
 
 HEADER_PX = 56  # HA toolbar height clipped off the top; verify against the real HA (plan Task 10)
-SETTLE_SECONDS = 1.5
 NAVIGATION_TIMEOUT_MS = 30_000
 LOGIN_TIMEOUT_MS = 20_000
 LOGIN_FAILED = "Home Assistant login failed. Check the add-on's access_token."
@@ -38,6 +38,8 @@ class Renderer:
         self._playwright: Playwright | None = None
         self._browser: Browser | None = None
         self._page: Page | None = None
+        self._lock = asyncio.Lock()  # one page: renders take turns
+        self.stats: dict[str, dict] = {}  # view -> rendered_at, seconds, error (for the preview page)
 
     def _login_script(self) -> str:
         tokens = {
@@ -78,6 +80,14 @@ class Renderer:
             await self._launch()
 
     async def render_view(self, view: str) -> None:
+        async with self._lock:
+            started = time.monotonic()
+            error = await self._render(view)
+            self.stats[view] = {"rendered_at": time.time(), "seconds": time.monotonic() - started,
+                                "error": error}
+
+    async def _render(self, view: str) -> str | None:
+        """Renders one view into the cache; returns what went wrong, or None."""
         path = f"/{self.settings.dashboard}/{view}"
         log.info("Rendering %s", path)
         url = self.ha_url + path
@@ -93,31 +103,36 @@ class Renderer:
                 raise LoginFailed() from err
             if not self._page.url.split("?")[0].endswith(path):  # sent to the login page
                 raise LoginFailed()
-            await asyncio.sleep(SETTLE_SECONDS)
+            await asyncio.sleep(self.settings.settle_seconds)
             shot = await self._page.screenshot(clip={
                 "x": 0, "y": HEADER_PX, "width": round(WIDTH / zoom), "height": round(HEIGHT / zoom)})
             png = encode_for_device(Image.open(io.BytesIO(shot)))
             self.cache.put(view, png)
             log.info("Rendered %s (%d KB)", path, len(png) // 1024)
+            return None
         except LoginFailed:
             log.warning("Rendering %s failed: Home Assistant did not accept the access token", url)
             self.cache.put(view, encode_for_device(text_screen(LOGIN_FAILED)))
+            return "Home Assistant did not accept the access token"
         except Exception as err:  # never log the token: the message holds only the URL and error
             log.warning("Rendering %s failed: %s", url, type(err).__name__)
             if self.cache.latest(view) is None:
                 self.cache.put(view, encode_for_device(text_screen(UNREACHABLE)))
+            return type(err).__name__
 
     async def render_all(self, views: list[str]) -> None:
         for view in views:
             await self.render_view(view)
 
     async def run_forever(self, views: Callable[[], list[str]],
-                          before_cycle: Callable[[], Awaitable[None]] | None = None) -> None:
+                          before_cycle: Callable[[], Awaitable[None]] | None = None,
+                          paused: Callable[[], bool] | None = None) -> None:
         while True:
             try:
                 if before_cycle:
                     await before_cycle()
-                await self.render_all(views())
+                if not (paused and paused()):  # e.g. at night, when the device sleeps anyway
+                    await self.render_all(views())
             except Exception:
                 log.exception("Render cycle failed")
             await asyncio.sleep(self.settings.render_seconds)

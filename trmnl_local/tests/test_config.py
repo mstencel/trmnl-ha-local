@@ -25,6 +25,7 @@ def test_missing_optional_fields_use_defaults(tmp_path):
     assert (s.theme, s.dark_mode, s.zoom) == ("", False, 2.0)
     assert (s.night_start, s.night_end, s.night_view) == ("22:00", "06:00", "")
     assert (s.refresh_minutes_charging, s.low_battery_percent, s.show_updated) == (0, 15, False)
+    assert (s.settle_seconds, s.view_entity, s.refresh_entity) == (1.5, "", "")
 
 
 def test_unknown_keys_ignored(tmp_path):

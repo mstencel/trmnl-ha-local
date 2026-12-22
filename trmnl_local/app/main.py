@@ -3,20 +3,39 @@
 import asyncio
 import logging
 import os
+from datetime import datetime, timezone
 
 import aiohttp
 from aiohttp import web
 
 from .cache import ViewCache
 from .config import load_settings
+from .entities import build_entities
 from .ha import HaClient, HaError
 from .protocol import create_app
 from .renderer import Renderer
+from .night import rendering_paused
+from .preview import create_preview_app
 from .store import DeviceStore
 
 log = logging.getLogger("trmnl_local")
 
 PORT = 8099
+PREVIEW_PORT = 8098  # ingress (HA's sidebar)
+
+
+async def repost_entities(store: DeviceStore, ha) -> None:
+    """Re-sends each device's last report, so its entities come back soon after HA restarts."""
+    for device in store.devices():
+        if not device.headers or not device.last_request:
+            continue
+        seen = datetime.fromtimestamp(device.last_request, timezone.utc).isoformat()
+        try:
+            for entity_id, value, attributes in build_entities(device.friendly_id, device.headers, seen):
+                await ha.set_state(entity_id, value, attributes)
+        except Exception as err:
+            log.warning("Could not re-send the TRMNL entities (%s)", type(err).__name__)
+            return
 
 
 def render_list(views: list[str], night_view: str) -> list[str]:
@@ -48,21 +67,30 @@ async def run() -> None:
     async with aiohttp.ClientSession() as session:
         ha = HaClient(session, os.environ["SUPERVISOR_TOKEN"])
         views: list[str] = list(settings.views)
-        before_cycle = None
         if views:
             log.info("Views from options: %s", views)
-        else:
-            async def before_cycle() -> None:  # follow the dashboard's views as the owner edits it
+
+        async def before_cycle() -> None:
+            if not settings.views:  # follow the dashboard's views as the owner edits it
                 await refresh_views(ha, settings.dashboard, views)
+            await repost_entities(store, ha)
+
+        def paused() -> bool:
+            return rendering_paused(datetime.now().astimezone(), settings.night_start, settings.night_end)
 
         renderer = Renderer(settings, cache)
         await renderer.start()
         tasks = [asyncio.create_task(renderer.run_forever(
-            lambda: render_list(views, settings.night_view), before_cycle))]
+            lambda: render_list(views, settings.night_view), before_cycle, paused))]
 
-        runner = web.AppRunner(create_app(settings, store, cache, ha, lambda: list(views)))
+        runner = web.AppRunner(create_app(settings, store, cache, ha, lambda: list(views),
+                                          render_now=renderer.render_view))
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", PORT).start()
+        preview = web.AppRunner(create_preview_app(
+            store, cache, lambda: render_list(views, settings.night_view), lambda: renderer.stats))
+        await preview.setup()
+        await web.TCPSite(preview, "0.0.0.0", PREVIEW_PORT).start()
         log.info("TRMNL Local listening on port %d (pairing mode %s)", PORT,
                  "on" if settings.pairing_mode else "off")
         try:
@@ -71,6 +99,7 @@ async def run() -> None:
             for task in tasks:
                 task.cancel()
             await runner.cleanup()
+            await preview.cleanup()
             await renderer.close()
 
 

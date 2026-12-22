@@ -3,6 +3,15 @@
 from collections.abc import Mapping
 
 
+# The report headers the entities are built from; the only ones stored with a device
+REPORT_HEADERS = ("Percent-Charged", "Battery-Voltage", "Battery-Charging", "USB-Connected",
+                  "RSSI", "FW-Version")
+
+
+def report(headers: Mapping[str, str]) -> dict[str, str]:
+    return {k: headers[k] for k in REPORT_HEADERS if k in headers}
+
+
 def is_charging(headers: Mapping[str, str]) -> bool:
     return headers.get("Battery-Charging") == "1" or headers.get("USB-Connected") == "true"
 

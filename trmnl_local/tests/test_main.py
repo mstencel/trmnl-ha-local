@@ -64,3 +64,47 @@ def test_render_list_adds_night_view_once():
     assert render_list(["home", "energy"], "night") == ["home", "energy", "night"]
     assert render_list(["home", "night"], "night") == ["home", "night"]
     assert render_list(["home"], "") == ["home"]
+
+
+
+async def test_repost_entities_uses_saved_report_and_real_last_seen(tmp_path):
+    from app.main import repost_entities
+    from app.store import DeviceStore
+
+    class Recorder:
+        def __init__(self):
+            self.states = {}
+
+        async def set_state(self, entity_id, state, attributes):
+            self.states[entity_id] = state
+
+    store = DeviceStore(str(tmp_path / "d.json"))
+    d = store.pair("AA:BB")
+    d.headers = {"Percent-Charged": "64"}
+    d.last_request = 1_800_000_000.0
+    store.save(d)
+    store.pair("CC:DD")                      # never checked in: nothing to re-send
+    ha = Recorder()
+    await repost_entities(store, ha)
+    p = f"trmnl_{d.friendly_id.lower()}"
+    assert ha.states[f"sensor.{p}_battery"] == "64"
+    assert ha.states[f"sensor.{p}_last_seen"].startswith("2027-01-15T08:00:00")
+    assert len(ha.states) == 2
+
+
+async def test_run_forever_skips_renders_while_paused(monkeypatch):
+    r = Renderer(Settings(access_token="t", dashboard="d", render_seconds=0), ViewCache())
+    cycles, rendered = [], []
+
+    async def before_cycle():
+        cycles.append(1)
+
+    async def render_all(views):
+        rendered.append(views)
+
+    monkeypatch.setattr(r, "render_all", render_all)
+    task = asyncio.create_task(r.run_forever(lambda: ["home"], before_cycle, lambda: True))
+    for _ in range(20):
+        await asyncio.sleep(0)
+    task.cancel()
+    assert cycles and rendered == []      # views and sensors still refreshed, no screenshots

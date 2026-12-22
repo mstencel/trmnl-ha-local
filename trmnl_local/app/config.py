@@ -23,6 +23,9 @@ class Settings:
     refresh_minutes_charging: int = 0  # 0 = same as refresh_minutes
     low_battery_percent: int = 15  # 0 = no warning on the screen
     show_updated: bool = False  # "Updated HH:MM" in a corner; redraws the screen on every wake
+    settle_seconds: float = 1.5  # wait after the page loads, for cards that draw late
+    view_entity: str = ""  # an entity whose state, if it names a view, picks the view shown
+    refresh_entity: str = ""  # an entity whose number (> 0) sets the daytime refresh in minutes
     zoom: float = 2.0  # CSS px -> panel px; 1.0 makes HA's text about 1.6 mm tall on the 227 dpi panel
 
 

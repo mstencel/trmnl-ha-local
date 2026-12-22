@@ -15,6 +15,8 @@ the TRMNL server for your device: no TRMNL account, no cloud, nothing leaves you
   - [Point the TRMNL at it](#point-the-trmnl-at-it)
 - [Configuration](#configuration)
 - [Device entities](#device-entities)
+- [Preview page](#preview-page)
+- [Automations](#automations)
 - [Designing for e-ink](#designing-for-e-ink)
 - [Endpoints](#endpoints)
 - [Troubleshooting](#troubleshooting)
@@ -55,6 +57,9 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 - **No redraw when nothing changed**: images are named by their content, so the device skips them.
 - **Safe pairing**: a device can only pair while pairing mode is on, and it turns itself off after.
   A device that was paired before reconnects by itself after a reinstall or restore.
+- **Preview page** in Home Assistant's sidebar: every view exactly as the device gets it.
+- **Automations**: let helpers pick the view or the refresh interval, and react to taps.
+- **Light on your server**: no screenshots at night while the device sleeps.
 - **Fast install**: prebuilt images for Raspberry Pi (aarch64) and PCs (amd64).
 
 ## Installation
@@ -97,7 +102,10 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 | `low_battery_percent` | 15 | Show a "please charge" strip at or below this; 0 = never |
 | `show_updated` | off | "Updated HH:MM" in a corner (redraws every wake, uses more battery) |
 | `theme` / `dark_mode` | | HA theme to render with |
-| `render_seconds` | 60 | How often each view is re-screenshotted |
+| `render_seconds` | 60 | How often each view is re-screenshotted (paused at night) |
+| `settle_seconds` | 1.5 | Wait after the page loads before the screenshot; raise it for cards that draw late |
+| `view_entity` | | Helper whose state, when it names a view, picks the view (see [Automations](#automations)) |
+| `refresh_entity` | | Helper whose number (> 0) sets the daytime refresh in minutes |
 | `zoom` | 2 | Enlarges the dashboard; at 2 it is laid out like a 936×702 screen |
 
 ## Device entities
@@ -113,7 +121,57 @@ Updated each time the device checks in (`<id>` is the device's friendly id, show
 | `sensor.trmnl_<id>_last_seen` | Last check-in |
 | `sensor.trmnl_<id>_firmware` | Firmware version |
 
-They are not stored by Home Assistant across its restarts; they come back at the next check-in.
+Home Assistant doesn't keep them across its restarts; the add-on re-sends them within a minute.
+
+## Preview page
+
+The add-on adds **TRMNL** to Home Assistant's sidebar. It shows every view exactly as the device
+gets it (1872×1404, 16 grays), when it was rendered, how long it took and the last error, plus your
+devices with their battery. Use it to tune `zoom`, your theme and layouts without waking the device.
+
+## Automations
+
+The device only fetches at its next wake, so anything below shows within `refresh_minutes`
+(or after a tap); at night it waits until morning.
+
+**Show a view when something happens**: create an `input_select.trmnl_view` with your view names
+plus `auto`, set `view_entity: input_select.trmnl_view`, then:
+
+```yaml
+automation:
+  - alias: TRMNL shows the garage while it is open
+    triggers:
+      - trigger: state
+        entity_id: cover.garage
+    actions:
+      - action: input_select.select_option
+        target: { entity_id: input_select.trmnl_view }
+        data:
+          option: "{{ 'garage' if trigger.to_state.state == 'open' else 'auto' }}"
+```
+
+**Refresh faster while something is going on**: create an `input_number.trmnl_refresh`
+(minutes, 0 = default), set `refresh_entity: input_number.trmnl_refresh` and change it from an
+automation, e.g. to 1 while the car is charging.
+
+**React to taps**: left and right taps fire `trmnl_tap` with `device`, `direction` (`next` or
+`previous`) and `view`. The middle tap opens the device's menu and never reaches the add-on.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: trmnl_tap
+    event_data: { direction: previous }
+```
+
+**Alert when the device goes quiet** (flat battery, out of Wi-Fi):
+
+```yaml
+triggers:
+  - trigger: template
+    value_template: >
+      {{ now() - as_datetime(states('sensor.trmnl_<id>_last_seen')) > timedelta(minutes=30) }}
+```
 
 ## Designing for e-ink
 
@@ -132,7 +190,8 @@ The device API the add-on serves on port 8099 (TRMNL's protocol):
 - **`GET /images/<filename>`**: the image, for paired devices only.
 - **`POST /api/log`**: device logs, written to the add-on's log.
 
-Every endpoint but `/api/setup` requires the device's `ID` and `Access-Token`.
+Every endpoint but `/api/setup` requires the device's `ID` and `Access-Token`. The preview page
+runs on port 8098 and only answers Home Assistant's ingress proxy.
 
 ## Troubleshooting
 
@@ -143,6 +202,8 @@ Every endpoint but `/api/setup` requires the device's `ID` and `Access-Token`.
 - **"Can't reach Home Assistant"**: the add-on can't open the dashboard; check the log.
 - **The device doesn't pair**: turn `pairing_mode` on, restart the add-on, tap the device.
 - **Text too small or too big**: change `zoom`.
+- **Charts or calendars half-drawn**: raise `settle_seconds`.
+- **Not sure what the device shows**: open **TRMNL** in the sidebar.
 
 ## Development
 

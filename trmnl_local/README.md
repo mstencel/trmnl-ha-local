@@ -38,6 +38,9 @@ your dashboard's views and serves them to the device on your network. Nothing le
 | `refresh_minutes_charging` | 0 | How often the device wakes while on USB power; 0 = same as `refresh_minutes` |
 | `low_battery_percent` | 15 | Below this charge the screen shows "Battery 12 % — please charge"; 0 = never |
 | `show_updated` | off | Show "Updated HH:MM" in the bottom-right corner. The screen then redraws on every wake, which costs some battery |
+| `settle_seconds` | 1.5 | Wait after the page loads before the screenshot; raise it for cards that draw late |
+| `view_entity` | — | A helper (e.g. `input_select.trmnl_view`) whose state, when it names a view, picks the view |
+| `refresh_entity` | — | A helper (e.g. `input_number.trmnl_refresh`) whose number (> 0) sets the daytime refresh in minutes |
 | `zoom` | 2 | How much to enlarge the dashboard; at 2 it is laid out like a 936×702 screen, so text is readable on the panel |
 
 At night the device shows the night view (or the current one) with a footer "Sleeping until 06:00
@@ -45,14 +48,18 @@ At night the device shows the night view (or the current one) with a footer "Sle
 
 On the device, tap the right of the touch bar for the next view and the left for the previous one.
 
+## Preview
+
+Open **TRMNL** in Home Assistant's sidebar to see every view exactly as the device gets it.
+
 ## Device sensors
 
 Each time the device checks in, the add-on updates these entities (`<id>` is the device's
 friendly id): `sensor.trmnl_<id>_battery`, `sensor.trmnl_<id>_battery_voltage`,
 `binary_sensor.trmnl_<id>_charging`, `sensor.trmnl_<id>_wifi_signal`,
 `sensor.trmnl_<id>_last_seen`, `sensor.trmnl_<id>_firmware`. Put the battery sensor on your
-dashboard to see it on the screen. These entities disappear after an HA restart until the device
-next checks in.
+dashboard to see it on the screen. After an HA restart the add-on re-sends them within a minute.
+Left and right taps fire a `trmnl_tap` event (`device`, `direction`, `view`) for automations.
 
 ## Designing for e-ink
 
