@@ -241,3 +241,25 @@ Approved by the owner: `refresh_minutes_charging` (default 0 = off; night sleep 
 charging), `show_updated` (default off; corner label with the check-in time, so it redraws every
 wake), option help texts (`translations/en.yaml`), `init: true` for clean stops, DejaVu font for
 screen text, GitHub Actions on Node 24.
+
+## Addendum (2026-12-22): release 0.5.0
+
+Approved by the owner (all six of the reviewed suggestions):
+
+- **Preview page** in HA's sidebar via ingress (separate port 8098, accepted only from the ingress
+  proxy 172.30.32.2): each view's latest image, render time, duration, last error; paired devices.
+- **Sensors survive HA restarts**: each device's last headers are stored with it; every render
+  cycle re-posts its entities with `last_seen` = its real last check-in. No MQTT.
+- **No renders at night**: a render cycle is skipped when both now and now + 5 min are inside the
+  night window (so rendering resumes 5 min before `night_end`). A tap at night renders the shown
+  view on demand before answering. Renders are serialized with a lock (one Chromium page).
+- **`settle_seconds`** (default 1.5): wait after the page loads before the screenshot.
+- **`view_entity`**: if its state names a view, that view is shown at the next wake (overrides
+  navigation and `night_view`); any other state = normal behavior. Read on every request;
+  failures ignored.
+- **`refresh_entity`**: a number > 0 sets the daytime refresh in minutes (over the charging rate);
+  night sleep still wins.
+- **Tap events**: `trmnl_tap` with `device`, `direction` (`next`/`previous`), `view`. The middle
+  tap never reaches the add-on (it opens the device's menu locally).
+- Limit, stated to the owner: the add-on can't wake the device; anything from HA shows at the
+  device's next wake.
