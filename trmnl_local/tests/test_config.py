@@ -1,0 +1,31 @@
+import json
+
+from app.config import load_settings
+
+
+def test_loads_all_fields(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({
+        "access_token": "t", "dashboard": "trmnl", "views": ["home"],
+        "refresh_minutes": 10, "rotate_minutes": 30, "pairing_mode": False,
+        "theme": "eink", "dark_mode": True, "render_seconds": 120,
+    }))
+    s = load_settings(str(p))
+    assert s.access_token == "t" and s.dashboard == "trmnl"
+    assert s.views == ["home"] and s.refresh_minutes == 10 and s.rotate_minutes == 30
+    assert s.pairing_mode is False and s.theme == "eink" and s.dark_mode is True
+    assert s.render_seconds == 120
+
+
+def test_missing_optional_fields_use_defaults(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "trmnl"}))
+    s = load_settings(str(p))
+    assert (s.views, s.refresh_minutes, s.rotate_minutes, s.pairing_mode, s.render_seconds) == ([], 5, 0, True, 60)
+    assert (s.theme, s.dark_mode) == ("", False)
+
+
+def test_unknown_keys_ignored(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "extra": 1}))
+    assert load_settings(str(p)).dashboard == "d"

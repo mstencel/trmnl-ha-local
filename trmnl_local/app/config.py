@@ -1,0 +1,25 @@
+"""The add-on's options, as Home Assistant writes them to /data/options.json."""
+
+import dataclasses
+import json
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Settings:
+    access_token: str
+    dashboard: str
+    views: list[str] = field(default_factory=list)  # [] = all views of the dashboard
+    refresh_minutes: int = 5
+    rotate_minutes: int = 0  # 0 = no automatic rotation
+    pairing_mode: bool = True
+    theme: str = ""
+    dark_mode: bool = False
+    render_seconds: int = 60
+
+
+def load_settings(path: str = "/data/options.json") -> Settings:
+    with open(path, encoding="utf-8") as f:
+        raw = json.load(f)
+    known = {f.name for f in dataclasses.fields(Settings)}
+    return Settings(**{k: v for k, v in raw.items() if k in known})
