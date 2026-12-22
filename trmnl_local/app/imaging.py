@@ -1,0 +1,64 @@
+"""Turn screenshots into PNGs the TRMNL X can draw: 1872x1404, 16 grays, <= 750 KB."""
+
+import io
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+WIDTH, HEIGHT = 1872, 1404
+MAX_PNG_BYTES = 750_000  # firmware MAX_IMAGE_SIZE on PSRAM boards (include/config.h)
+GRAY_LEVELS = 16
+
+_GRAYS = [round(i * 255 / (GRAY_LEVELS - 1)) for i in range(GRAY_LEVELS)]
+_PALETTE_IMAGE = Image.new("P", (1, 1))
+_PALETTE_IMAGE.putpalette([v for g in _GRAYS for v in (g, g, g)] + [0, 0, 0] * (256 - GRAY_LEVELS))
+_BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.5
+
+
+class ImageTooLarge(Exception):
+    pass
+
+
+def _quantize(gray: Image.Image, dither: Image.Dither) -> Image.Image:
+    return gray.convert("RGB").quantize(palette=_PALETTE_IMAGE, dither=dither)
+
+
+def _ordered(gray: Image.Image) -> Image.Image:
+    a = np.asarray(gray, dtype=np.float32)
+    h, w = a.shape
+    threshold = np.tile(_BAYER, (h // 4 + 1, w // 4 + 1))[:h, :w]
+    levels = np.clip(np.floor(a / 255 * (GRAY_LEVELS - 1) + 0.5 + threshold), 0, GRAY_LEVELS - 1)
+    img = Image.fromarray(levels.astype(np.uint8), "P")
+    img.putpalette(_PALETTE_IMAGE.getpalette())
+    return img
+
+
+def _png(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, "PNG", bits=4, optimize=True)
+    return buf.getvalue()
+
+
+def encode_for_device(img: Image.Image, width: int = WIDTH, height: int = HEIGHT,
+                      max_bytes: int = MAX_PNG_BYTES) -> bytes:
+    gray = img.convert("L")
+    if gray.size != (width, height):
+        gray = gray.resize((width, height), Image.Resampling.LANCZOS)
+    strategies = (
+        lambda: _quantize(gray, Image.Dither.FLOYDSTEINBERG),
+        lambda: _ordered(gray),
+        lambda: _quantize(gray, Image.Dither.NONE),
+    )
+    for strategy in strategies:
+        png = _png(strategy())
+        if len(png) <= max_bytes:
+            return png
+    raise ImageTooLarge(f"no strategy fits {max_bytes} bytes")
+
+
+def text_screen(message: str, width: int = WIDTH, height: int = HEIGHT) -> Image.Image:
+    img = Image.new("L", (width, height), 255)
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default(size=48)
+    draw.text((width / 2, height / 2), message, fill=0, font=font, anchor="mm")
+    return img
