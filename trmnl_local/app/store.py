@@ -34,10 +34,12 @@ class DeviceStore:
         return self._devices.get(mac.upper())
 
     def pair(self, mac: str) -> Device:
+        # A re-paired device keeps its friendly id, so its HA entity ids stay the same
+        known = self.get(mac)
         device = Device(
             mac=mac.upper(),
             api_key=secrets.token_urlsafe(32),
-            friendly_id=secrets.token_hex(3).upper(),
+            friendly_id=known.friendly_id if known else secrets.token_hex(3).upper(),
         )
         self._devices[device.mac] = device
         self._write()

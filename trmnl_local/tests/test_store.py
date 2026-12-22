@@ -68,3 +68,11 @@ def test_save_is_atomic(path, monkeypatch):
         store.save(d)
     assert open(path).read() == before
     json.loads(before)
+
+
+def test_repair_keeps_friendly_id(path):
+    store = DeviceStore(path)
+    first = store.pair("AA:BB")
+    again = store.pair("AA:BB")
+    assert again.friendly_id == first.friendly_id
+    assert again.api_key != first.api_key

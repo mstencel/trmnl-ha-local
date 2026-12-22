@@ -22,7 +22,7 @@ def test_missing_optional_fields_use_defaults(tmp_path):
     p.write_text(json.dumps({"access_token": "t", "dashboard": "trmnl"}))
     s = load_settings(str(p))
     assert (s.views, s.refresh_minutes, s.rotate_minutes, s.pairing_mode, s.render_seconds) == ([], 5, 0, True, 60)
-    assert (s.theme, s.dark_mode) == ("", False)
+    assert (s.theme, s.dark_mode, s.zoom) == ("", False, 2.0)
 
 
 def test_unknown_keys_ignored(tmp_path):

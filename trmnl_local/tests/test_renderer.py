@@ -10,30 +10,40 @@ from app.renderer import HEADER_PX, Renderer
 
 pytestmark = pytest.mark.browser
 
-# Draws a black box just below the header, but only if the renderer logged in with the token
-PAGE = f"""<!doctype html><html><body style="margin:0;background:#fff">
-<div id="box" style="position:absolute;left:0;top:{HEADER_PX}px;width:100px;height:100px"></div>
+# Like the HA frontend: <home-assistant>.hass.connected once the stored token is accepted. Draws a
+# black box (size BOX CSS px) just below the header when logged in, a gray one when logged out.
+PAGE = """<!doctype html><html><body style="margin:0;background:#fff">
+<home-assistant></home-assistant>
+<div id="box" style="position:absolute;left:0;top:HEADERpx;width:BOXpx;height:BOXpx"></div>
 <script>
-const t = JSON.parse(localStorage.getItem("hassTokens") || "{{}}");
-if (t.access_token === "secret-token") document.getElementById("box").style.background = "#000";
+const t = JSON.parse(localStorage.getItem("hassTokens") || "{}");
+const ok = t.access_token === "TOKEN";
+document.querySelector("home-assistant").hass = {connected: ok};
+document.getElementById("box").style.background = ok ? "#000" : "#888";  // gray = login form
 </script></body></html>"""
 
 
 @pytest.fixture
 async def ha(aiohttp_server):
+    state = {"token": "secret-token", "box": 100}
+
     async def page(request):
-        return web.Response(text=PAGE, content_type="text/html")
+        html = (PAGE.replace("HEADER", str(HEADER_PX)).replace("BOX", str(state["box"]))
+                .replace("TOKEN", state["token"]))
+        return web.Response(text=html, content_type="text/html")
     app = web.Application()
     app.router.add_get("/d/{view}", page)
-    return await aiohttp_server(app)
+    server = await aiohttp_server(app)
+    server.state = state
+    return server
 
 
 @pytest.fixture
 async def renderer_for():
     made = []
 
-    async def make(url):
-        r = Renderer(Settings(access_token="secret-token", dashboard="d"), ViewCache(),
+    async def make(url, zoom=1.0):
+        r = Renderer(Settings(access_token="secret-token", dashboard="d", zoom=zoom), ViewCache(),
                      ha_url=url, chromium_path=None)
         await r.start()
         made.append(r)
@@ -76,3 +86,32 @@ async def test_render_all_continues_after_failure(ha, renderer_for):
     r = await renderer_for(str(ha.make_url("")).rstrip("/"))
     await r.render_all(["home", "energy"])
     assert r.cache.latest("home") and r.cache.latest("energy")
+
+
+async def test_revoked_token_shows_login_error(ha, renderer_for):
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"))
+    await r.render_view("home")
+    good = r.cache.latest("home")
+    ha.state["token"] = "rotated"  # HA no longer accepts the add-on's token
+    await r.render_view("home")
+    latest = r.cache.latest("home")
+    assert latest != good
+    assert pixel(latest[1], (50, 50)) == 255  # not a screenshot of the (logged-out) page
+
+
+async def test_relaunches_after_browser_crash(ha, renderer_for):
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"))
+    await r.render_view("home")
+    await r._browser.close()  # Chromium died, e.g. out of memory
+    ha.state["box"] = 300
+    await r.render_view("home")
+    assert pixel(r.cache.latest("home")[1], (250, 250)) == 0
+
+
+async def test_zoom_scales_the_page(ha, renderer_for):
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"), zoom=2.0)
+    await r.render_view("home")
+    _, png = r.cache.latest("home")
+    assert Image.open(io.BytesIO(png)).size == (1872, 1404)
+    assert pixel(png, (150, 150)) == 0   # the 100 CSS px box is 200 px at zoom 2
+    assert pixel(png, (250, 250)) == 255

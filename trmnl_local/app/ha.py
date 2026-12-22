@@ -3,6 +3,9 @@
 import aiohttp
 
 
+DEFAULT_DASHBOARD = "lovelace"
+
+
 class HaError(Exception):
     pass
 
@@ -46,7 +49,10 @@ class HaClient:
             await ws.send_json({"type": "auth", "access_token": self._token})
             if (await ws.receive_json()).get("type") != "auth_ok":
                 raise HaError("websocket auth failed")
-            await ws.send_json({"id": 1, "type": "lovelace/config", "url_path": dashboard})
+            request = {"id": 1, "type": "lovelace/config"}
+            if dashboard != DEFAULT_DASHBOARD:  # HA keeps the default dashboard under no url_path
+                request["url_path"] = dashboard
+            await ws.send_json(request)
             msg = await ws.receive_json()
             if not msg.get("success"):
                 raise HaError(f"lovelace/config failed: {msg.get('error')}")

@@ -4,7 +4,7 @@ import asyncio
 import io
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from PIL import Image
 from playwright.async_api import Browser, Page, Playwright, async_playwright
@@ -18,6 +18,13 @@ log = logging.getLogger(__name__)
 HEADER_PX = 56  # HA toolbar height clipped off the top; verify against the real HA (plan Task 10)
 SETTLE_SECONDS = 1.5
 NAVIGATION_TIMEOUT_MS = 30_000
+LOGIN_TIMEOUT_MS = 20_000
+LOGIN_FAILED = "Home Assistant login failed. Check the add-on's access_token."
+UNREACHABLE = "Can't reach Home Assistant"
+
+
+class LoginFailed(Exception):
+    pass
 
 
 class Renderer:
@@ -49,32 +56,67 @@ class Renderer:
 
     async def start(self) -> None:
         self._playwright = await async_playwright().start()
+        await self._launch()
+
+    async def _launch(self) -> None:
+        zoom = self.settings.zoom
         self._browser = await self._playwright.chromium.launch(
             executable_path=self.chromium_path, args=["--no-sandbox", "--disable-dev-shm-usage"])
         self._page = await self._browser.new_page(
-            viewport={"width": WIDTH, "height": HEIGHT + HEADER_PX})
+            viewport={"width": round(WIDTH / zoom), "height": round(HEIGHT / zoom) + HEADER_PX},
+            device_scale_factor=zoom)
         await self._page.add_init_script(self._login_script())
 
+    async def _ensure_browser(self) -> None:
+        if self._browser is None or not self._browser.is_connected() or self._page.is_closed():
+            log.warning("Chromium is gone; relaunching it")
+            if self._browser is not None:
+                try:
+                    await self._browser.close()
+                except Exception:
+                    pass
+            await self._launch()
+
     async def render_view(self, view: str) -> None:
-        url = f"{self.ha_url}/{self.settings.dashboard}/{view}"
+        path = f"/{self.settings.dashboard}/{view}"
+        url = self.ha_url + path
+        zoom = self.settings.zoom
         try:
+            await self._ensure_browser()
             await self._page.goto(url, wait_until="networkidle", timeout=NAVIGATION_TIMEOUT_MS)
+            try:  # the frontend connects only if HA accepted the token
+                await self._page.wait_for_function(
+                    "() => document.querySelector('home-assistant')?.hass?.connected === true",
+                    timeout=LOGIN_TIMEOUT_MS)
+            except Exception as err:
+                raise LoginFailed() from err
+            if not self._page.url.split("?")[0].endswith(path):  # sent to the login page
+                raise LoginFailed()
             await asyncio.sleep(SETTLE_SECONDS)
-            shot = await self._page.screenshot(
-                clip={"x": 0, "y": HEADER_PX, "width": WIDTH, "height": HEIGHT})
+            shot = await self._page.screenshot(clip={
+                "x": 0, "y": HEADER_PX, "width": round(WIDTH / zoom), "height": round(HEIGHT / zoom)})
             self.cache.put(view, encode_for_device(Image.open(io.BytesIO(shot))))
+        except LoginFailed:
+            log.warning("Rendering %s failed: Home Assistant did not accept the access token", url)
+            self.cache.put(view, encode_for_device(text_screen(LOGIN_FAILED)))
         except Exception as err:  # never log the token: the message holds only the URL and error
             log.warning("Rendering %s failed: %s", url, type(err).__name__)
             if self.cache.latest(view) is None:
-                self.cache.put(view, encode_for_device(text_screen("Can't reach Home Assistant")))
+                self.cache.put(view, encode_for_device(text_screen(UNREACHABLE)))
 
     async def render_all(self, views: list[str]) -> None:
         for view in views:
             await self.render_view(view)
 
-    async def run_forever(self, views: Callable[[], list[str]]) -> None:
+    async def run_forever(self, views: Callable[[], list[str]],
+                          before_cycle: Callable[[], Awaitable[None]] | None = None) -> None:
         while True:
-            await self.render_all(views())
+            try:
+                if before_cycle:
+                    await before_cycle()
+                await self.render_all(views())
+            except Exception:
+                log.exception("Render cycle failed")
             await asyncio.sleep(self.settings.render_seconds)
 
     async def close(self) -> None:

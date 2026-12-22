@@ -31,6 +31,7 @@ your dashboard's views and serves them to the device on your network. Nothing le
 | `theme` | — | HA theme to render with |
 | `dark_mode` | off | Render the theme's dark mode |
 | `render_seconds` | 60 | How often the add-on re-screenshots each view |
+| `zoom` | 2 | How much to enlarge the dashboard; at 2 it is laid out like a 936×702 screen, so text is readable on the panel |
 
 On the device, tap the right of the touch bar for the next view and the left for the previous one.
 
@@ -45,9 +46,19 @@ next checks in.
 
 ## Designing for e-ink
 
-The screen is 1872×1404 with 16 shades of gray. Use a light theme with high contrast, large text
+The screen is 1872×1404 with 16 shades of gray; with the default `zoom` of 2, design for a
+936×702 layout. Use a light theme with high contrast, large text
 and few colors; colors become grays. A dedicated dashboard with a panel or grid view sized for
 the screen works best.
+
+## Troubleshooting
+
+- **"Home Assistant login failed"** on the screen: the `access_token` is wrong or was revoked.
+  Create a new one and restart the add-on.
+- **"Waiting for Home Assistant…"**: the add-on hasn't rendered the view yet, or the dashboard
+  has no views. To use HA's default dashboard, set `dashboard` to `lovelace`. Auto-generated
+  dashboards have no views: take control of the dashboard (⋮ → Edit) first.
+- **New or removed views** are picked up on the next render cycle (`render_seconds`).
 
 ## Development
 

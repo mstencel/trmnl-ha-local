@@ -23,6 +23,7 @@ options:
   theme: ""
   dark_mode: false
   render_seconds: 60
+  zoom: 2.0
 schema:
   access_token: password
   dashboard: str
@@ -34,3 +35,4 @@ schema:
   theme: str?
   dark_mode: bool
   render_seconds: int(15,3600)
+  zoom: float(1,4)

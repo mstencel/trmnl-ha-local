@@ -81,3 +81,9 @@ async def test_http_error_raises(client, supervisor):
     state["status"] = 401
     with pytest.raises(HaError):
         await client.set_state("sensor.x", "1", {})
+
+
+async def test_default_dashboard_sends_no_url_path(client, supervisor):
+    _, calls, _ = supervisor
+    await client.dashboard_views("lovelace")
+    assert ("WS", "lovelace/config", None, None) in calls

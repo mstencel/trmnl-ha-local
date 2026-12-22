@@ -17,19 +17,20 @@ from .store import DeviceStore
 log = logging.getLogger("trmnl_local")
 
 PORT = 8099
-VIEWS_RETRY_SECONDS = 30
 
 
-async def resolve_views(ha: HaClient, dashboard: str, views: list[str]) -> None:
-    while True:
-        try:
-            views[:] = await ha.dashboard_views(dashboard)
-            log.info("Dashboard %s views: %s", dashboard, views)
-            return
-        except Exception as err:
-            log.warning("Could not read dashboard %s (%s); retrying in %d s",
-                        dashboard, type(err).__name__, VIEWS_RETRY_SECONDS)
-            await asyncio.sleep(VIEWS_RETRY_SECONDS)
+async def refresh_views(ha: HaClient, dashboard: str, views: list[str]) -> None:
+    """Re-reads the dashboard's views into views; keeps the old list if HA can't be reached."""
+    try:
+        fresh = await ha.dashboard_views(dashboard)
+    except Exception as err:
+        log.warning("Could not read dashboard %s (%s); keeping %s", dashboard, type(err).__name__, views)
+        return
+    if not fresh:
+        log.warning("Dashboard %s has no views (is it an auto-generated dashboard?)", dashboard)
+    if fresh != views:
+        log.info("Dashboard %s views: %s", dashboard, fresh)
+    views[:] = fresh
 
 
 async def run() -> None:
@@ -39,15 +40,16 @@ async def run() -> None:
     async with aiohttp.ClientSession() as session:
         ha = HaClient(session, os.environ["SUPERVISOR_TOKEN"])
         views: list[str] = list(settings.views)
-        tasks = []
-        if not views:
-            tasks.append(asyncio.create_task(resolve_views(ha, settings.dashboard, views)))
-        else:
+        before_cycle = None
+        if views:
             log.info("Views from options: %s", views)
+        else:
+            async def before_cycle() -> None:  # follow the dashboard's views as the owner edits it
+                await refresh_views(ha, settings.dashboard, views)
 
         renderer = Renderer(settings, cache)
         await renderer.start()
-        tasks.append(asyncio.create_task(renderer.run_forever(lambda: list(views))))
+        tasks = [asyncio.create_task(renderer.run_forever(lambda: list(views), before_cycle))]
 
         runner = web.AppRunner(create_app(settings, store, cache, ha, lambda: list(views)))
         await runner.setup()

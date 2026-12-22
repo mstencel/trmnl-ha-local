@@ -16,6 +16,7 @@ class Settings:
     theme: str = ""
     dark_mode: bool = False
     render_seconds: int = 60
+    zoom: float = 2.0  # CSS px -> panel px; 1.0 makes HA's text about 1.6 mm tall on the 227 dpi panel
 
 
 def load_settings(path: str = "/data/options.json") -> Settings:
