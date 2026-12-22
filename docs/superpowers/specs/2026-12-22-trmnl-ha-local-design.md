@@ -217,3 +217,19 @@ All in `trmnl-firmware` (this design was written against commit `10bcebb`):
   return a longer `refresh_rate`, or a simple text error image — builder's call).
 - Test strategy: protocol responses can be unit-tested against the firmware's parsers' expectations;
   image output checked by eye on the device.
+
+## Addendum (2026-12-22): night mode
+
+Approved by the owner. Goal: save battery overnight; the device doesn't wake between `night_start`
+and `night_end` unless tapped.
+
+- Options: `night_start` (default `22:00`), `night_end` (default `06:00`), `night_view` (default
+  empty). Empty start or end = night mode off. Times are local (the add-on's `TZ`, set by HA).
+- A non-tap request inside the window gets the night screen: `night_view`'s latest render if set,
+  else the current view's latest render, with a footer strip "Sleeping until HH:MM · updated HH:MM",
+  and `refresh_rate` = seconds until `night_end` (at least 60).
+- A tap at night (touch-bar wake or `rewind`) navigates as by day (`choose_view`), gets the same
+  footer, and also sleeps until `night_end`.
+- `night_view` is excluded from the day views and rendered in addition to them.
+- Approaches considered: last image only (no new info, can't tell it's paused); a fixed
+  add-on-drawn summary (not designable in HA); a night tab designed in HA plus footer — chosen.
