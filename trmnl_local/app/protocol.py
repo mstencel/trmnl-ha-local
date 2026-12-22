@@ -1,0 +1,125 @@
+"""The TRMNL device API: /api/setup, /api/display, /api/log and image downloads.
+
+Never answer with "status": 500 or "reset_firmware": true: the firmware wipes its Wi-Fi and
+pairing on either (resetDeviceCredentials in the firmware's src/setup_session.cpp).
+"""
+
+import asyncio
+import logging
+import time
+from collections.abc import Callable
+from datetime import datetime, timezone
+
+from aiohttp import web
+
+from .cache import ViewCache
+from .config import Settings
+from .entities import build_entities
+from .imaging import encode_for_device, text_screen
+from .navigation import choose_view
+from .store import Device, DeviceStore
+
+log = logging.getLogger(__name__)
+
+STATUS_VIEW = "__status__"
+LOG_LIMIT = 4096
+
+
+def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
+               views: Callable[[], list[str]], clock: Callable[[], float] = time.time
+               ) -> web.Application:
+    state = {"pairing_mode": settings.pairing_mode}
+    background: set[asyncio.Task] = set()
+
+    def spawn(coro) -> None:
+        task = asyncio.create_task(coro)
+        background.add(task)
+        task.add_done_callback(background.discard)
+
+    def authenticated(request: web.Request) -> Device:
+        device = store.authenticate(request.headers.get("ID"), request.headers.get("Access-Token"))
+        if device is None:
+            raise web.HTTPUnauthorized()
+        return device
+
+    async def setup(request: web.Request) -> web.Response:
+        mac = request.headers.get("ID")
+        if not state["pairing_mode"] or not mac:
+            log.info("Refused /api/setup from %s: pairing mode is off", mac)
+            return web.json_response({
+                "status": 404,
+                "message": "Pairing is off. Turn on pairing_mode in the TRMNL Local add-on."})
+        device = store.pair(mac)
+        state["pairing_mode"] = False
+        log.info("Paired %s as %s", device.mac, device.friendly_id)
+        try:
+            await ha.set_pairing_mode(False)
+            await ha.notify("TRMNL paired", f"TRMNL {device.mac} paired")
+        except Exception:
+            log.exception("Could not update the add-on options or notify Home Assistant")
+        return web.json_response({"status": 200, "api_key": device.api_key,
+                                  "friendly_id": device.friendly_id, "image_url": "",
+                                  "message": "Paired"})
+
+    async def push_entities(device: Device, headers: dict[str, str]) -> None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            for entity_id, value, attributes in build_entities(device.friendly_id, headers, now_iso):
+                await ha.set_state(entity_id, value, attributes)
+        except Exception:
+            log.exception("Could not update the TRMNL entities in Home Assistant")
+
+    def status_image() -> str:
+        latest = cache.latest(STATUS_VIEW)
+        if latest:
+            return latest[0]
+        return cache.put(STATUS_VIEW, encode_for_device(text_screen("Waiting for Home Assistant…")))
+
+    async def display(request: web.Request) -> web.Response:
+        device = authenticated(request)
+        now = clock()
+        special_function = request.headers.get("special_function")
+        names = views()
+        index = choose_view(device, len(names), request.headers.get("Update-Source"),
+                            special_function, now, settings.refresh_minutes, settings.rotate_minutes)
+        if index != device.view_index or device.view_since == 0:
+            device.view_since = now
+        device.view_index = index
+        device.last_request = now
+        store.save(device)
+
+        latest = cache.latest(names[index]) if names else None
+        filename = latest[0] if latest else status_image()
+        body = {
+            "status": 0,
+            "image_url": f"http://{request.host}/images/{filename}",
+            "filename": filename,
+            "refresh_rate": settings.refresh_minutes * 60,
+            "update_firmware": False,
+            "reset_firmware": False,
+            "special_function": "none",
+        }
+        if special_function == "rewind":
+            body["action"] = "guest_mode"
+        spawn(push_entities(device, dict(request.headers)))
+        return web.json_response(body)
+
+    async def image(request: web.Request) -> web.Response:
+        authenticated(request)
+        png = cache.by_filename(request.match_info["filename"])
+        if png is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=png, content_type="image/png")
+
+    async def device_log(request: web.Request) -> web.Response:
+        device = authenticated(request)
+        text = await request.text()
+        log.info("Device %s log: %s", device.friendly_id, text[:LOG_LIMIT])
+        return web.json_response({})
+
+    app = web.Application()
+    app.router.add_get("/api/setup", setup)
+    app.router.add_get("/api/display", display)
+    app.router.add_get("/images/{filename}", image)
+    app.router.add_post("/api/log", device_log)
+    return app
