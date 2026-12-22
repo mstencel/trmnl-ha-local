@@ -19,6 +19,7 @@ the TRMNL server for your device: no TRMNL account, no cloud, nothing leaves you
 - [Endpoints](#endpoints)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
+- [License](#license)
 
 ## Overview
 
@@ -158,3 +159,7 @@ pytest
 publishes the images to `ghcr.io/mstencel/{arch}-trmnl-local`.
 
 Design notes: [`docs/superpowers/specs`](docs/superpowers/specs).
+
+## License
+
+[MIT](LICENSE) © 2026 Miroslav Štencel
