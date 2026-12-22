@@ -41,6 +41,7 @@ your dashboard's views and serves them to the device on your network. Nothing le
 | `settle_seconds` | 1.5 | Wait after the page loads before the screenshot; raise it for cards that draw late |
 | `view_entity` | — | A helper (e.g. `input_select.trmnl_view`) whose state, when it names a view, picks the view |
 | `refresh_entity` | — | A helper (e.g. `input_number.trmnl_refresh`) whose number (> 0) sets the daytime refresh in minutes |
+| `orientation` | landscape | How the screen hangs: `landscape`, `portrait`, or `_flipped` if the picture is upside down |
 | `zoom` | 2 | How much to enlarge the dashboard; at 2 it is laid out like a 936×702 screen, so text is readable on the panel |
 
 At night the device shows the night view (or the current one) with a footer "Sleeping until 06:00

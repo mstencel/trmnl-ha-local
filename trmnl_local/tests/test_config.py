@@ -40,3 +40,14 @@ def test_dashboard_accepts_a_pasted_address(tmp_path):
                   "/dashboard-fotovoltika/", " dashboard-fotovoltika "):
         p.write_text(json.dumps({"access_token": "t", "dashboard": value}))
         assert load_settings(str(p)).dashboard == "dashboard-fotovoltika", value
+
+
+
+def test_orientation_default_and_unknown(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "d"}))
+    assert load_settings(str(p)).orientation == "landscape"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "orientation": "sideways"}))
+    assert load_settings(str(p)).orientation == "landscape"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "orientation": "portrait"}))
+    assert load_settings(str(p)).orientation == "portrait"

@@ -44,6 +44,9 @@ configuration:
   refresh_entity:
     name: Refresh helper
     description: An entity (e.g. input_number.trmnl_refresh) whose number, when above 0, sets the daytime refresh interval in minutes.
+  orientation:
+    name: Orientation
+    description: How the screen hangs. In portrait the dashboard is laid out tall. If the picture is upside down, pick the _flipped variant.
   theme:
     name: Theme
     description: An HA theme to render the dashboard with; a light, high-contrast theme suits e-ink best.

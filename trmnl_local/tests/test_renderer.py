@@ -43,8 +43,9 @@ async def ha(aiohttp_server):
 async def renderer_for():
     made = []
 
-    async def make(url, zoom=1.0):
-        r = Renderer(Settings(access_token="secret-token", dashboard="d", zoom=zoom), ViewCache(),
+    async def make(url, zoom=1.0, orientation="landscape"):
+        r = Renderer(Settings(access_token="secret-token", dashboard="d", zoom=zoom,
+                              orientation=orientation), ViewCache(),
                      ha_url=url, chromium_path=None)
         await r.start()
         made.append(r)
@@ -139,3 +140,13 @@ async def test_concurrent_renders_take_turns(ha, renderer_for):
     r = await renderer_for(str(ha.make_url("")).rstrip("/"))
     await asyncio.gather(r.render_view("home"), r.render_view("energy"))
     assert r.stats["home"]["error"] is None and r.stats["energy"]["error"] is None
+
+
+
+async def test_portrait_is_laid_out_tall_and_turned_for_the_device(ha, renderer_for):
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"), orientation="portrait")
+    await r.render_view("home")
+    png = Image.open(io.BytesIO(r.cache.latest("home")[1])).convert("L")
+    assert png.size == (1872, 1404)
+    assert png.getpixel((50, 1404 - 50)) == 0     # the layout's top-left box, turned
+    assert png.getpixel((50, 50)) == 255

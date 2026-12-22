@@ -50,6 +50,7 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 - **Your dashboard, your design**: any Lovelace dashboard, laid out and styled in Home Assistant.
 - **Touch bar navigation**: tap right for the next view, left for the previous one.
 - **Optional rotation**: move to the next view every N minutes.
+- **Landscape or portrait**: hang it either way; the dashboard is laid out to match.
 - **Night mode**: sleeps from 22:00 to 06:00 (configurable) with an optional night view and a
   "Sleeping until 06:00" footer; a tap still shows fresh values.
 - **Battery in Home Assistant**: battery, charging, Wi-Fi signal and firmware as entities.
@@ -106,6 +107,7 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 | `settle_seconds` | 1.5 | Wait after the page loads before the screenshot; raise it for cards that draw late |
 | `view_entity` | | Helper whose state, when it names a view, picks the view (see [Automations](#automations)) |
 | `refresh_entity` | | Helper whose number (> 0) sets the daytime refresh in minutes |
+| `orientation` | landscape | How the screen hangs: `landscape`, `portrait`, or `_flipped` if the picture is upside down |
 | `zoom` | 2 | Enlarges the dashboard; at 2 it is laid out like a 936×702 screen |
 
 ## Device entities
@@ -176,7 +178,8 @@ triggers:
 ## Designing for e-ink
 
 - Use a light, high-contrast theme. Colors become grays.
-- With the default `zoom` of 2, design for a 936×702 layout. Large numbers read best.
+- With the default `zoom` of 2, design for a 936×702 layout (702×936 in portrait). Large
+  numbers read best.
 - A panel or grid view sized for the screen works better than a scrolling masonry view.
 - Put the battery entity on a view so you can see it on the device.
 

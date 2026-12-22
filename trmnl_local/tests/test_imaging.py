@@ -96,3 +96,51 @@ def test_font_uses_first_existing_file(monkeypatch, tmp_path):
         pytest.skip("no TrueType font on this machine")
     monkeypatch.setattr(imaging, "FONT_PATHS", ["/nonexistent/font.ttf", real])
     assert imaging.font(40).path == real
+
+
+
+# --- orientation ---------------------------------------------------------------------------
+
+def marked_layout(size):
+    img = Image.new("L", size, 255)
+    ImageDraw.Draw(img).rectangle((0, 0, 99, 99), fill=0)   # black marker at the layout's top-left
+    return img
+
+
+def test_layout_size():
+    from app.imaging import layout_size
+    assert layout_size("landscape") == layout_size("landscape_flipped") == (WIDTH, HEIGHT)
+    assert layout_size("portrait") == layout_size("portrait_flipped") == (HEIGHT, WIDTH)
+
+
+def test_orient_turns_the_layout_into_the_device_frame():
+    from app.imaging import layout_size, orient
+    cases = {"landscape": (10, 10), "landscape_flipped": (WIDTH - 10, HEIGHT - 10),
+             "portrait": (10, HEIGHT - 10), "portrait_flipped": (WIDTH - 10, 10)}
+    for orientation, marker in cases.items():
+        out = orient(marked_layout(layout_size(orientation)), orientation)
+        assert out.size == (WIDTH, HEIGHT), orientation
+        assert out.getpixel(marker) == 0, orientation
+
+
+def test_upright_undoes_orient():
+    from app.imaging import layout_size, orient, upright
+    for orientation in ("landscape", "portrait", "landscape_flipped", "portrait_flipped"):
+        layout = marked_layout(layout_size(orientation))
+        back = upright(orient(layout, orientation), orientation)
+        assert back.size == layout.size and back.getpixel((10, 10)) == 0, orientation
+
+
+def test_annotate_footer_follows_the_orientation():
+    from app.imaging import annotate
+    plain = encode_for_device(Image.new("L", (WIDTH, HEIGHT), 255))
+    out = Image.open(io.BytesIO(annotate(plain, footer="Sleeping", orientation="portrait"))).convert("L")
+    # the portrait layout's bottom edge is the device image's right edge
+    assert out.crop((WIDTH - 60, 0, WIDTH, HEIGHT)).getextrema()[0] < 128
+    assert out.crop((0, HEIGHT - 60, WIDTH - 100, HEIGHT)).getextrema() == (255, 255)
+
+
+def test_text_screen_in_portrait_is_device_sized():
+    from app.imaging import status_png
+    png = status_png("Waiting", "portrait")
+    assert Image.open(io.BytesIO(png)).size == (WIDTH, HEIGHT)

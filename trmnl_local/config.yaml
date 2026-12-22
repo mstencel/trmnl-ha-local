@@ -39,6 +39,7 @@ options:
   settle_seconds: 1.5
   view_entity: ""
   refresh_entity: ""
+  orientation: landscape
 schema:
   access_token: password
   dashboard: str
@@ -60,3 +61,4 @@ schema:
   settle_seconds: float(0,30)
   view_entity: str?
   refresh_entity: str?
+  orientation: list(landscape|portrait|landscape_flipped|portrait_flipped)

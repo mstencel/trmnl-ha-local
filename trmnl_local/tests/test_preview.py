@@ -8,7 +8,7 @@ from app.store import DeviceStore
 
 @pytest.fixture
 def make_client(tmp_path, aiohttp_client):
-    async def make(allowed=("127.0.0.1",), stats=None):
+    async def make(allowed=("127.0.0.1",), stats=None, orientation="landscape"):
         cache = ViewCache()
         cache.put("home", encode_for_device(text_screen("home")))
         store = DeviceStore(str(tmp_path / "d.json"))
@@ -17,7 +17,7 @@ def make_client(tmp_path, aiohttp_client):
         d.last_request = 1_800_000_000.0
         store.save(d)
         app = create_preview_app(store, cache, lambda: ["home", "<b>x</b>"],
-                                 lambda: stats or {}, allowed_ips=allowed)
+                                 lambda: stats or {}, allowed_ips=allowed, orientation=orientation)
         client = await aiohttp_client(app)
         return client, d
     return make
@@ -57,3 +57,12 @@ async def test_only_the_ingress_proxy_may_open_it(make_client):
     client, _ = await make_client(allowed=("172.30.32.2",))
     assert (await client.get("/")).status == 403
     assert (await client.get("/image/home")).status == 403
+
+
+
+async def test_preview_shows_portrait_upright(make_client):
+    import io
+    from PIL import Image
+    client, _ = await make_client(orientation="portrait")
+    img = await client.get("/image/home")
+    assert Image.open(io.BytesIO(await img.read())).size == (1404, 1872)

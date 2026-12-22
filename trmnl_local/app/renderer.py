@@ -12,7 +12,7 @@ from playwright.async_api import Browser, Page, Playwright, async_playwright
 
 from .cache import ViewCache
 from .config import Settings
-from .imaging import HEIGHT, WIDTH, encode_for_device, text_screen
+from .imaging import encode_for_device, layout_size, orient, status_png
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +38,7 @@ class Renderer:
         self._playwright: Playwright | None = None
         self._browser: Browser | None = None
         self._page: Page | None = None
+        self._width, self._height = layout_size(settings.orientation)  # as it hangs on the wall
         self._lock = asyncio.Lock()  # one page: renders take turns
         self.stats: dict[str, dict] = {}  # view -> rendered_at, seconds, error (for the preview page)
 
@@ -65,7 +66,7 @@ class Renderer:
         self._browser = await self._playwright.chromium.launch(
             executable_path=self.chromium_path, args=["--no-sandbox", "--disable-dev-shm-usage"])
         self._page = await self._browser.new_page(
-            viewport={"width": round(WIDTH / zoom), "height": round(HEIGHT / zoom) + HEADER_PX},
+            viewport={"width": round(self._width / zoom), "height": round(self._height / zoom) + HEADER_PX},
             device_scale_factor=zoom)
         await self._page.add_init_script(self._login_script())
 
@@ -105,19 +106,23 @@ class Renderer:
                 raise LoginFailed()
             await asyncio.sleep(self.settings.settle_seconds)
             shot = await self._page.screenshot(clip={
-                "x": 0, "y": HEADER_PX, "width": round(WIDTH / zoom), "height": round(HEIGHT / zoom)})
-            png = encode_for_device(Image.open(io.BytesIO(shot)))
+                "x": 0, "y": HEADER_PX, "width": round(self._width / zoom),
+                "height": round(self._height / zoom)})
+            layout = Image.open(io.BytesIO(shot)).convert("L")
+            if layout.size != (self._width, self._height):
+                layout = layout.resize((self._width, self._height), Image.Resampling.LANCZOS)
+            png = encode_for_device(orient(layout, self.settings.orientation))
             self.cache.put(view, png)
             log.info("Rendered %s (%d KB)", path, len(png) // 1024)
             return None
         except LoginFailed:
             log.warning("Rendering %s failed: Home Assistant did not accept the access token", url)
-            self.cache.put(view, encode_for_device(text_screen(LOGIN_FAILED)))
+            self.cache.put(view, status_png(LOGIN_FAILED, self.settings.orientation))
             return "Home Assistant did not accept the access token"
         except Exception as err:  # never log the token: the message holds only the URL and error
             log.warning("Rendering %s failed: %s", url, type(err).__name__)
             if self.cache.latest(view) is None:
-                self.cache.put(view, encode_for_device(text_screen(UNREACHABLE)))
+                self.cache.put(view, status_png(UNREACHABLE, self.settings.orientation))
             return type(err).__name__
 
     async def render_all(self, views: list[str]) -> None:

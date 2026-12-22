@@ -3,6 +3,8 @@
 import dataclasses
 import json
 from urllib.parse import urlsplit
+
+ORIENTATIONS = ("landscape", "portrait", "landscape_flipped", "portrait_flipped")
 from dataclasses import dataclass, field
 
 
@@ -26,6 +28,7 @@ class Settings:
     settle_seconds: float = 1.5  # wait after the page loads, for cards that draw late
     view_entity: str = ""  # an entity whose state, if it names a view, picks the view shown
     refresh_entity: str = ""  # an entity whose number (> 0) sets the daytime refresh in minutes
+    orientation: str = "landscape"  # landscape, portrait, landscape_flipped, portrait_flipped
     zoom: float = 2.0  # CSS px -> panel px; 1.0 makes HA's text about 1.6 mm tall on the 227 dpi panel
 
 
@@ -41,6 +44,8 @@ def load_settings(path: str = "/data/options.json") -> Settings:
         raw = json.load(f)
     known = {f.name for f in dataclasses.fields(Settings)}
     values = {k: v for k, v in raw.items() if k in known}
+    if values.get("orientation") not in ORIENTATIONS:
+        values.pop("orientation", None)
     if "dashboard" in values:
         values["dashboard"] = dashboard_path(values["dashboard"])
     return Settings(**values)

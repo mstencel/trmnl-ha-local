@@ -1,12 +1,16 @@
 """The preview page in Home Assistant's sidebar (ingress): what each view looks like on the device."""
 
 import html
+import io
 from collections.abc import Callable
 from datetime import datetime
 
 from aiohttp import web
 
+from PIL import Image
+
 from .cache import ViewCache
+from .imaging import upright
 from .store import DeviceStore
 
 INGRESS_PROXY = "172.30.32.2"  # the only client ingress traffic comes from
@@ -15,6 +19,7 @@ STYLE = """
 body{font-family:system-ui,sans-serif;margin:24px;color:#222;background:#f4f4f4}
 h1{font-size:22px}h2{font-size:17px;margin:0 0 6px}
 .view{background:#fff;border-radius:8px;padding:16px;margin:0 0 20px;max-width:960px}
+.view img{max-height:85vh;width:auto;max-width:100%}
 .view img{width:100%;border:1px solid #ccc;image-rendering:pixelated}
 .meta{color:#666;font-size:13px;margin:0 0 8px}.error{color:#b00020}
 table{border-collapse:collapse;background:#fff}td,th{padding:6px 12px;border-bottom:1px solid #ddd;text-align:left}
@@ -26,8 +31,8 @@ def _time(epoch: float | None) -> str:
 
 
 def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[], list[str]],
-                       stats: Callable[[], dict], allowed_ips: tuple[str, ...] = (INGRESS_PROXY,)
-                       ) -> web.Application:
+                       stats: Callable[[], dict], allowed_ips: tuple[str, ...] = (INGRESS_PROXY,),
+                       orientation: str = "landscape") -> web.Application:
     @web.middleware
     async def only_ingress(request: web.Request, handler):
         if request.remote not in allowed_ips:
@@ -67,8 +72,12 @@ def create_preview_app(store: DeviceStore, cache: ViewCache, views: Callable[[],
         latest = cache.latest(request.match_info["view"])
         if latest is None:
             raise web.HTTPNotFound()
-        return web.Response(body=latest[1], content_type="image/png",
-                            headers={"Cache-Control": "no-store"})
+        png = latest[1]
+        if orientation != "landscape":  # show it the way it hangs on the wall
+            buf = io.BytesIO()
+            upright(Image.open(io.BytesIO(png)), orientation).save(buf, "PNG")
+            png = buf.getvalue()
+        return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "no-store"})
 
     app = web.Application(middlewares=[only_ingress])
     app.router.add_get("/", page)

@@ -27,6 +27,27 @@ def font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default(size=size)
 
 
+# How the screen hangs -> degrees to turn the upright layout (counter-clockwise) into the panel's frame
+ORIENTATIONS = {"landscape": 0, "portrait": 90, "landscape_flipped": 180, "portrait_flipped": 270}
+
+
+def layout_size(orientation: str) -> tuple[int, int]:
+    """The size of the dashboard as you see it on the wall."""
+    return (WIDTH, HEIGHT) if ORIENTATIONS.get(orientation, 0) in (0, 180) else (HEIGHT, WIDTH)
+
+
+def orient(img: Image.Image, orientation: str) -> Image.Image:
+    """Turns an upright layout into the panel's landscape frame."""
+    angle = ORIENTATIONS.get(orientation, 0)
+    return img.rotate(angle, expand=True) if angle else img
+
+
+def upright(img: Image.Image, orientation: str) -> Image.Image:
+    """Turns a panel-frame image back the way it hangs on the wall."""
+    angle = ORIENTATIONS.get(orientation, 0)
+    return img.rotate(-angle, expand=True) if angle else img
+
+
 class ImageTooLarge(Exception):
     pass
 
@@ -79,9 +100,16 @@ FOOTER_PX = 72
 LABEL_PAD = 16
 
 
-def annotate(png: bytes, footer: str | None = None, corner: str | None = None) -> bytes:
-    """Draws a footer strip and/or a bottom-right corner label over an encoded device image."""
-    img = Image.open(io.BytesIO(png)).convert("L")
+def status_png(message: str, orientation: str = "landscape") -> bytes:
+    """A device image with one centered message, readable the way the screen hangs."""
+    return encode_for_device(orient(text_screen(message, *layout_size(orientation)), orientation))
+
+
+def annotate(png: bytes, footer: str | None = None, corner: str | None = None,
+             orientation: str = "landscape") -> bytes:
+    """Draws a footer strip and/or a bottom-right corner label over an encoded device image,
+    along the bottom of the screen as it hangs."""
+    img = upright(Image.open(io.BytesIO(png)).convert("L"), orientation)
     width, height = img.size
     draw = ImageDraw.Draw(img)
     if footer:
@@ -95,4 +123,4 @@ def annotate(png: bytes, footer: str | None = None, corner: str | None = None) -
         box = (width - (right - left) - 2 * LABEL_PAD, bottom - (low - top) - 2 * LABEL_PAD, width, bottom)
         draw.rectangle(box, fill=255, outline=0, width=2)
         draw.text((width - LABEL_PAD, bottom - LABEL_PAD), corner, fill=0, font=f, anchor="rd")
-    return encode_for_device(img, width, height)
+    return encode_for_device(orient(img, orientation))

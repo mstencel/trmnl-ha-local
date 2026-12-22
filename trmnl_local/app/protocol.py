@@ -15,7 +15,7 @@ from aiohttp import web
 from .cache import ViewCache
 from .config import Settings
 from .entities import build_entities, is_charging, report
-from .imaging import annotate, encode_for_device, text_screen
+from .imaging import annotate, status_png
 from .navigation import TAP_SOURCES, choose_view, tap_direction
 from .night import night_until
 from .store import Device, DeviceStore
@@ -97,7 +97,7 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         latest = cache.latest(STATUS_VIEW)
         if latest:
             return latest[0]
-        return cache.put(STATUS_VIEW, encode_for_device(text_screen("Waiting for Home Assistant…")))
+        return cache.put(STATUS_VIEW, status_png("Waiting for Home Assistant…", settings.orientation))
 
     async def display(request: web.Request) -> web.Response:
         mac, token = request.headers.get("ID"), request.headers.get("Access-Token")
@@ -163,7 +163,8 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         if notes or corner:
             footer = " · ".join(notes) or None
             filename = cache.put(ANNOTATED_VIEW,
-                                 annotate(cache.by_filename(filename), footer=footer, corner=corner))
+                                 annotate(cache.by_filename(filename), footer=footer, corner=corner,
+                                          orientation=settings.orientation))
 
         body = {
             "status": 0,
