@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 
 ORIENTATIONS = ("landscape", "portrait", "landscape_flipped", "portrait_flipped")
 CORNERS = ("bottom_right", "bottom_left", "top_right", "top_left")
+SCREENS = ("auto", "x", "og", "bwry", "custom")
+PALETTE_NAMES = ("gray2", "gray4", "gray16", "bwr", "bwry", "spectra6")
 from dataclasses import dataclass, field
 
 
@@ -31,7 +33,12 @@ class Settings:
     view_entity: str = ""  # an entity whose state, if it names a view, picks the view shown
     refresh_entity: str = ""  # an entity whose number (> 0) sets the daytime refresh in minutes
     orientation: str = "landscape"  # landscape, portrait, landscape_flipped, portrait_flipped
-    zoom: float = 2.0  # CSS px -> panel px; 1.0 makes HA's text about 1.6 mm tall on the 227 dpi panel
+    screen: str = "auto"  # auto (what the device reports), x, og, bwry, custom
+    screen_width: int = 800  # custom only
+    screen_height: int = 480
+    palette: str = "gray4"  # custom only: gray2, gray4, gray16, bwr, bwry, spectra6
+    max_image_kb: int = 90  # custom only
+    zoom: float = 0.0  # CSS px -> panel px; 0 = automatic (2 on the X, 1 on 800x480 screens)
 
 
 def dashboard_path(value: str) -> str:
@@ -48,6 +55,10 @@ def load_settings(path: str = "/data/options.json") -> Settings:
     values = {k: v for k, v in raw.items() if k in known}
     if values.get("orientation") not in ORIENTATIONS:
         values.pop("orientation", None)
+    if values.get("screen") not in SCREENS:
+        values.pop("screen", None)
+    if values.get("palette") not in PALETTE_NAMES:
+        values.pop("palette", None)
     if values.get("updated_position") not in CORNERS:
         values.pop("updated_position", None)
     if "dashboard" in values:

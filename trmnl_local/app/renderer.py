@@ -13,6 +13,7 @@ from playwright.async_api import Browser, Page, Playwright, async_playwright
 from .cache import ViewCache
 from .config import Settings
 from .imaging import encode_for_device, layout_size, orient, status_png
+from .screen import DEFAULT, Screen, auto_zoom
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +31,8 @@ class LoginFailed(Exception):
 class Renderer:
     def __init__(self, settings: Settings, cache: ViewCache,
                  ha_url: str = "http://homeassistant:8123",
-                 chromium_path: str | None = "/usr/bin/chromium") -> None:
+                 chromium_path: str | None = "/usr/bin/chromium",
+                 screen: Callable[[], Screen] = lambda: DEFAULT) -> None:
         self.settings = settings
         self.cache = cache
         self.ha_url = ha_url
@@ -38,7 +40,8 @@ class Renderer:
         self._playwright: Playwright | None = None
         self._browser: Browser | None = None
         self._page: Page | None = None
-        self._width, self._height = layout_size(settings.orientation)  # as it hangs on the wall
+        self.screen = screen  # which screen to render for; may change when another device pairs
+        self._shape: tuple | None = None  # (width, height, zoom) the page is set up for
         self._lock = asyncio.Lock()  # one page: renders take turns
         self.pending: set[str] = set()  # views waiting for or being rendered (for the preview page)
         self.stats: dict[str, dict] = {}  # view -> rendered_at, seconds, error (for the preview page)
@@ -63,23 +66,37 @@ class Renderer:
         await self._launch()
 
     async def _launch(self) -> None:
-        zoom = self.settings.zoom
         self._browser = await self._playwright.chromium.launch(
             executable_path=self.chromium_path, args=["--no-sandbox", "--disable-dev-shm-usage"])
-        self._page = await self._browser.new_page(
-            viewport={"width": round(self._width / zoom), "height": round(self._height / zoom) + HEADER_PX},
-            device_scale_factor=zoom)
-        await self._page.add_init_script(self._login_script())
+        self._page, self._shape = None, None
 
-    async def _ensure_browser(self) -> None:
-        if self._browser is None or not self._browser.is_connected() or self._page.is_closed():
-            log.warning("Chromium is gone; relaunching it")
+    def _current_shape(self) -> tuple[int, int, float, Screen]:
+        screen = self.screen()
+        width, height = layout_size(self.settings.orientation, screen)  # as it hangs on the wall
+        return width, height, self.settings.zoom or auto_zoom(screen), screen
+
+    async def _ensure_browser(self) -> Screen:
+        """A live browser with a page sized for the current screen; returns that screen."""
+        if self._browser is None or not self._browser.is_connected():
             if self._browser is not None:
+                log.warning("Chromium is gone; relaunching it")
                 try:
                     await self._browser.close()
                 except Exception:
                     pass
             await self._launch()
+        width, height, zoom, screen = self._current_shape()
+        if self._page is None or self._page.is_closed() or self._shape != (width, height, zoom):
+            if self._page is not None and not self._page.is_closed():
+                await self._page.close()
+            self._page = await self._browser.new_page(
+                viewport={"width": round(width / zoom), "height": round(height / zoom) + HEADER_PX},
+                device_scale_factor=zoom)
+            await self._page.add_init_script(self._login_script())
+            self._shape = (width, height, zoom)
+            log.info("Rendering for a %d×%d %s screen at zoom %g", screen.width, screen.height,
+                     screen.palette, zoom)
+        return screen
 
     async def render_view(self, view: str) -> None:
         self.pending.add(view)
@@ -97,9 +114,9 @@ class Renderer:
         path = f"/{self.settings.dashboard}/{view}"
         log.info("Rendering %s", path)
         url = self.ha_url + path
-        zoom = self.settings.zoom
         try:
-            await self._ensure_browser()
+            screen = await self._ensure_browser()
+            width, height, zoom = self._shape
             await self._page.goto(url, wait_until="networkidle", timeout=NAVIGATION_TIMEOUT_MS)
             try:  # the frontend connects only if HA accepted the token
                 await self._page.wait_for_function(
@@ -111,23 +128,22 @@ class Renderer:
                 raise LoginFailed()
             await asyncio.sleep(self.settings.settle_seconds)
             shot = await self._page.screenshot(clip={
-                "x": 0, "y": HEADER_PX, "width": round(self._width / zoom),
-                "height": round(self._height / zoom)})
-            layout = Image.open(io.BytesIO(shot)).convert("L")
-            if layout.size != (self._width, self._height):
-                layout = layout.resize((self._width, self._height), Image.Resampling.LANCZOS)
-            png = encode_for_device(orient(layout, self.settings.orientation))
+                "x": 0, "y": HEADER_PX, "width": round(width / zoom), "height": round(height / zoom)})
+            layout = Image.open(io.BytesIO(shot)).convert("RGB")
+            if layout.size != (width, height):
+                layout = layout.resize((width, height), Image.Resampling.LANCZOS)
+            png = encode_for_device(orient(layout, self.settings.orientation), screen)
             self.cache.put(view, png)
             log.info("Rendered %s (%d KB)", path, len(png) // 1024)
             return None
         except LoginFailed:
             log.warning("Rendering %s failed: Home Assistant did not accept the access token", url)
-            self.cache.put(view, status_png(LOGIN_FAILED, self.settings.orientation))
+            self.cache.put(view, status_png(LOGIN_FAILED, self.settings.orientation, self.screen()))
             return "Home Assistant did not accept the access token"
         except Exception as err:  # never log the token: the message holds only the URL and error
             log.warning("Rendering %s failed: %s", url, type(err).__name__)
             if self.cache.latest(view) is None:
-                self.cache.put(view, status_png(UNREACHABLE, self.settings.orientation))
+                self.cache.put(view, status_png(UNREACHABLE, self.settings.orientation, self.screen()))
             return type(err).__name__
 
     async def render_all(self, views: list[str]) -> None:

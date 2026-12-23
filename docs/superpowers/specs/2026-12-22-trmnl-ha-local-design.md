@@ -274,3 +274,18 @@ Approved by the owner (all six of the reviewed suggestions):
 - 0.7.0: forced renders. Sidebar buttons (POST `render`, 303 back to `./`), and a `trmnl_render`
   event (optional `view`) caught over HA's websocket with automatic reconnect. The add-on can't
   wake the device: a forced render reaches it at the next wake or tap.
+
+## Addendum (2026-12-23): release 0.9.0, other screens and colors
+
+- `screen: auto` (default) uses the most recently seen device's reported Model/Width/Height:
+  X-class models 16 grays / 750 KB, OG 4 grays / 90 KB, OG BWRY (`og_4clr`) black-white-yellow-red /
+  90 KB, Frame (`trmnl_frame`) Spectra 6 / 5.5 MB; unknown models 4 grays / 90 KB. Before any
+  report: the X. A screen change re-renders all views.
+- Fixed presets `x`, `og`, `bwry`; `custom` with width, height, palette, size limit. No fixed
+  Frame preset: its resolution isn't in this firmware's code (it's in the display library), so
+  Frames rely on auto or custom.
+- The firmware maps each pixel to the nearest panel color without dithering (color_reduce.cpp),
+  so the add-on sends indexed PNGs already dithered to the exact palette.
+- `zoom` 0 = automatic: 2 when the long side ≥ 1500 px, else 1.
+- With several paired devices of different screens, all get the most recent device's screen;
+  per-device rendering is out of scope.

@@ -61,6 +61,21 @@ configuration:
     description: How often the add-on re-screenshots each view.
   zoom:
     name: Zoom
-    description: How much to enlarge the dashboard. At 2 it is laid out like a 936×702 screen, so text is readable on the panel.
+    description: How much to enlarge the dashboard. 0 = automatic (2 on the TRMNL X, 1 on 800×480 screens). At 2 the X is laid out like a 936×702 screen.
+  screen:
+    name: Screen
+    description: auto = what your device reports (TRMNL X, OG, BWRY, Frame). Or a fixed x, og, bwry, or custom for other panels.
+  screen_width:
+    name: Custom screen width
+    description: Width in pixels (screen custom only).
+  screen_height:
+    name: Custom screen height
+    description: Height in pixels (screen custom only).
+  palette:
+    name: Custom palette
+    description: The panel's colors (screen custom only) — gray2, gray4, gray16, bwr, bwry or spectra6.
+  max_image_kb:
+    name: Custom image size limit (KB)
+    description: The largest image the device accepts (screen custom only); 90 for boards without PSRAM, 750 with.
 network:
   8099/tcp: TRMNL device API (enter http://<HA address>:8099 as the device's server)

@@ -30,7 +30,10 @@ screenshots each view, turns the screenshots into 16-level grayscale images the 
 draw, and serves them to the device over TRMNL's device API. The device's firmware stays
 unmodified: you only change its server address once.
 
-Built for the TRMNL X (10.3″, 1872×1404, 16 grays). Other TRMNL models are untested.
+Built and tested on the TRMNL X (10.3″, 1872×1404, 16 grays). It also makes images for the TRMNL OG
+(800×480, 4 grays), the TRMNL BWRY (black, white, yellow, red) and the TRMNL Frame (Spectra 6
+colors), picked automatically from what the device reports, and for custom panels. Those are not
+yet tested on real devices.
 
 ## How it works
 
@@ -51,6 +54,8 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 - **Touch bar navigation**: tap right for the next view, left for the previous one.
 - **Optional rotation**: move to the next view every N minutes.
 - **Landscape or portrait**: hang it either way; the dashboard is laid out to match.
+- **Other TRMNL devices**: OG grays, BWRY and Frame colors (dithered to the panel's exact colors),
+  detected automatically.
 - **Night mode**: sleeps from 22:00 to 06:00 (configurable) with an optional night view and a
   "Sleeping until 06:00" footer; a tap still shows fresh values.
 - **Battery in Home Assistant**: battery, charging, Wi-Fi signal and firmware as entities.
@@ -111,7 +116,11 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 | `view_entity` | | Helper whose state, when it names a view, picks the view (see [Automations](#automations)) |
 | `refresh_entity` | | Helper whose number (> 0) sets the daytime refresh in minutes |
 | `orientation` | landscape | How the screen hangs: `landscape`, `portrait`, or `_flipped` if the picture is upside down |
-| `zoom` | 2 | Enlarges the dashboard; at 2 it is laid out like a 936×702 screen |
+| `zoom` | auto | Enlarges the dashboard; 0 = automatic (2 on the X, so it is laid out like a 936×702 screen; 1 on 800×480 screens) |
+| `screen` | auto | `auto` = what your device reports (TRMNL X, OG, BWRY, Frame); or `x`, `og`, `bwry`, `custom` |
+| `screen_width` / `screen_height` | 800 / 480 | Custom screens only |
+| `palette` | gray4 | Custom screens only: `gray2`, `gray4`, `gray16`, `bwr`, `bwry`, `spectra6` |
+| `max_image_kb` | 90 | Custom screens only: the largest image the device accepts (90 without PSRAM, 750 with) |
 
 ## Device entities
 

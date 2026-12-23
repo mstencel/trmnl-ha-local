@@ -210,7 +210,7 @@ def at_utc(h, m=0):
 @pytest.fixture
 def night_env(tmp_path, aiohttp_client):
     async def make(night_view="night", views=("home", "night", "energy"), hour=23, render_now=None,
-                   **options):
+                   screen=None, **options):
         e = Env()
         e.bodies = []
         options.setdefault("night_start", "22:00")
@@ -224,7 +224,8 @@ def night_env(tmp_path, aiohttp_client):
         e.now = [at_utc(hour)]
         e.client = await aiohttp_client(create_app(
             e.settings, e.store, e.cache, e.ha, lambda: list(views), clock=lambda: e.now[0],
-            local_time=lambda t: datetime.fromtimestamp(t, timezone.utc), render_now=render_now))
+            local_time=lambda t: datetime.fromtimestamp(t, timezone.utc), render_now=render_now,
+            **({"screen": screen} if screen else {})))
         e.key = e.store.pair(MAC).api_key
 
         async def show(**headers):
@@ -566,3 +567,51 @@ async def test_updated_label_goes_where_configured(night_env):
     _, png = await e.show()
     assert dark_in(png, (0, 0, 400, 80))
     assert not dark_in(png, (1872 - 400, 1404 - 80, 1872, 1404))
+
+
+
+# --- other screens -------------------------------------------------------------------------
+
+
+async def test_status_screen_follows_the_screen(night_env):
+    from app.screen import PRESETS
+    e = await night_env(hour=12, views=(), night_view="", screen=lambda: PRESETS["og"])
+    _, png = await e.show()
+    assert png.size == (800, 480)
+
+
+async def test_screen_report_is_saved(night_env):
+    e = await night_env(hour=12)
+    await e.show(**{"Model": "og", "Width": "800", "Height": "480"})
+    headers = e.store.get(MAC).headers
+    assert (headers["Model"], headers["Width"], headers["Height"]) == ("og", "800", "480")
+
+
+async def test_new_screen_triggers_a_fresh_render(night_env):
+    from app.screen import DEFAULT, resolve_screen
+    rendered = []
+
+    async def render_now(view):
+        rendered.append(view)
+    holder = {}
+    e = await night_env(hour=12, render_now=render_now,
+                        screen=lambda: (resolve_screen(holder["settings"], holder["store"].devices())
+                                        if holder else DEFAULT))
+    holder.update(settings=e.settings, store=e.store)
+    await e.show(**{"Model": "og", "Width": "800", "Height": "480"})
+    await settle()
+    assert set(rendered) == {"home", "energy", "night"}
+    rendered.clear()
+    e.now[0] += 400
+    await e.show(**{"Model": "og", "Width": "800", "Height": "480"})
+    await settle()
+    assert rendered == []                                    # same screen: nothing extra
+
+
+async def test_fixed_screen_warns_when_the_device_reports_another(night_env, caplog):
+    from app.screen import PRESETS
+    e = await night_env(hour=12, screen=lambda: PRESETS["x"])
+    object.__setattr__(e.settings, "screen", "x")
+    await e.show(**{"Model": "og", "Width": "800", "Height": "480"})
+    await e.show(**{"Model": "og", "Width": "800", "Height": "480"})
+    assert caplog.text.count("reports an 800×480 screen") == 1

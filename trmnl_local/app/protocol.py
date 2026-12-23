@@ -19,6 +19,7 @@ from .entities import build_entities, is_charging, report
 from .imaging import annotate, status_png
 from .navigation import TAP_SOURCES, choose_view, tap_direction
 from .night import night_until
+from .screen import DEFAULT, Screen, screen_from_report
 from .store import Device, DeviceStore
 
 log = logging.getLogger(__name__)
@@ -36,9 +37,10 @@ LOG_LIMIT = 4096
 def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
                views: Callable[[], list[str]], clock: Callable[[], float] = time.time,
                local_time: Callable[[float], datetime] = lambda t: datetime.fromtimestamp(t).astimezone(),
-               render_now: Callable[[str], Awaitable[None]] | None = None
-               ) -> web.Application:
-    state = {"pairing_mode": settings.pairing_mode}
+               render_now: Callable[[str], Awaitable[None]] | None = None,
+               screen: Callable[[], Screen] = lambda: DEFAULT) -> web.Application:
+    state = {"pairing_mode": settings.pairing_mode, "screen": screen()}
+    warned: set[tuple] = set()  # (device, reported screen) mismatches already logged
     background: set[asyncio.Task] = set()
 
     def spawn(coro) -> None:
@@ -99,10 +101,35 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
             log.exception("Could not fire the trmnl_tap event")
 
     def status_image() -> str:
-        latest = cache.latest(STATUS_VIEW)
+        current = screen()
+        key = f"{STATUS_VIEW}{current.width}x{current.height}{current.palette}"
+        latest = cache.latest(key)
         if latest:
             return latest[0]
-        return cache.put(STATUS_VIEW, status_png("Waiting for Home Assistant…", settings.orientation))
+        return cache.put(key, status_png("Waiting for Home Assistant…", settings.orientation, current))
+
+    async def render_views(names: list[str]) -> None:
+        for name in names:
+            await render_now(name)
+
+    def check_screen(device: Device) -> None:
+        """Re-renders when the screen to render for changed (auto mode), and says so when a fixed
+        screen doesn't match what the device reports."""
+        current = screen()
+        if current != state["screen"]:
+            state["screen"] = current
+            log.info("Now rendering for a %d×%d %s screen", current.width, current.height, current.palette)
+            if render_now:
+                spawn(render_views([v for v in views()] + (
+                    [settings.night_view] if settings.night_view and settings.night_view not in views() else [])))
+        reported = screen_from_report(device.headers)
+        if (settings.screen != "auto" and reported
+                and (reported.width, reported.height) != (current.width, current.height)
+                and (device.mac, reported) not in warned):
+            warned.add((device.mac, reported))
+            log.warning("Device %s reports an %d×%d screen, but the add-on renders %d×%d "
+                        "(option screen: %s). Set screen to auto or match it.", device.friendly_id,
+                        reported.width, reported.height, current.width, current.height, settings.screen)
 
     async def display(request: web.Request) -> web.Response:
         mac, token = request.headers.get("ID"), request.headers.get("Access-Token")
@@ -148,6 +175,7 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         device.headers = report(request.headers)
         device.refresh_seconds = refresh_minutes * 60
         store.save(device)
+        check_screen(device)
 
         shown = names[index] if names else None
         if night_end and not tapped and settings.night_view:
@@ -186,7 +214,7 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
             filename = cache.put(ANNOTATED_VIEW,
                                  annotate(cache.by_filename(filename), footer=footer, corner=corner,
                                           orientation=settings.orientation,
-                                          corner_position=settings.updated_position))
+                                          corner_position=settings.updated_position, screen=screen()))
 
         body = {
             "status": 0,

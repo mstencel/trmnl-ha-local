@@ -16,6 +16,7 @@ pytestmark = pytest.mark.browser
 PAGE = """<!doctype html><html><body style="margin:0;background:#fff">
 <home-assistant></home-assistant>
 <div id="box" style="position:absolute;left:0;top:HEADERpx;width:BOXpx;height:BOXpx"></div>
+<div id="red" style="position:absolute;left:300px;top:HEADERpx;width:100px;height:100px;background:#f00"></div>
 <script>
 const t = JSON.parse(localStorage.getItem("hassTokens") || "{}");
 const ok = t.access_token === "TOKEN";
@@ -43,10 +44,10 @@ async def ha(aiohttp_server):
 async def renderer_for():
     made = []
 
-    async def make(url, zoom=1.0, orientation="landscape"):
+    async def make(url, zoom=1.0, orientation="landscape", screen=None):
         r = Renderer(Settings(access_token="secret-token", dashboard="d", zoom=zoom,
                               orientation=orientation), ViewCache(),
-                     ha_url=url, chromium_path=None)
+                     ha_url=url, chromium_path=None, **({"screen": screen} if screen else {}))
         await r.start()
         made.append(r)
         return r
@@ -162,3 +163,31 @@ async def test_pending_while_waiting_and_cleared_after(ha, renderer_for):
     assert "energy" in r.pending
     await asyncio.gather(first, second)
     assert r.pending == set()
+
+
+
+async def test_renders_for_the_og_with_automatic_zoom(ha, renderer_for):
+    from app.screen import PRESETS
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"), zoom=0.0, screen=lambda: PRESETS["og"])
+    await r.render_view("home")
+    png = Image.open(io.BytesIO(r.cache.latest("home")[1])).convert("L")
+    assert png.size == (800, 480)
+    assert png.getpixel((50, 50)) == 0 and png.getpixel((150, 150)) == 255   # zoom 1: 100 px box
+
+
+async def test_bwry_keeps_the_dashboards_red(ha, renderer_for):
+    from app.screen import PRESETS
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"), screen=lambda: PRESETS["bwry"])
+    await r.render_view("home")
+    png = Image.open(io.BytesIO(r.cache.latest("home")[1])).convert("RGB")
+    assert png.getpixel((350, 50)) == (255, 0, 0)
+
+
+async def test_follows_a_screen_change(ha, renderer_for):
+    from app.screen import PRESETS
+    current = [PRESETS["x"]]
+    r = await renderer_for(str(ha.make_url("")).rstrip("/"), screen=lambda: current[0])
+    await r.render_view("home")
+    current[0] = PRESETS["og"]
+    await r.render_view("home")
+    assert Image.open(io.BytesIO(r.cache.latest("home")[1])).size == (800, 480)

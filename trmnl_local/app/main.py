@@ -16,6 +16,7 @@ from .protocol import create_app
 from .renderer import Renderer
 from .night import render_lead, rendering_paused
 from .preview import create_preview_app
+from .screen import resolve_screen
 from .store import DeviceStore
 
 log = logging.getLogger("trmnl_local")
@@ -129,7 +130,10 @@ async def run() -> None:
             return rendering_paused(datetime.now().astimezone(), settings.night_start, settings.night_end,
                                     render_lead(settings.render_seconds))
 
-        renderer = Renderer(settings, cache)
+        def screen():
+            return resolve_screen(settings, store.devices())
+
+        renderer = Renderer(settings, cache, screen=screen)
         await renderer.start()
         tasks = [asyncio.create_task(renderer.run_forever(
             lambda: render_list(views, settings.night_view), before_cycle, paused))]
@@ -140,7 +144,7 @@ async def run() -> None:
         tasks.append(asyncio.create_task(listen_for_renders(ha, on_render_event)))
 
         runner = web.AppRunner(create_app(settings, store, cache, ha, lambda: list(views),
-                                          render_now=renderer.render_view))
+                                          render_now=renderer.render_view, screen=screen))
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", PORT).start()
         preview = web.AppRunner(create_preview_app(

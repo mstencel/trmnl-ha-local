@@ -177,3 +177,74 @@ def test_corner_label_top_left_in_portrait_is_top_left_on_the_wall():
                                          orientation="portrait"))).convert("L")
     wall = upright(out, "portrait")                       # 1404 x 1872, as it hangs
     assert wall.crop((0, 0, 400, 80)).getextrema()[0] < 128
+
+
+# --- other screens: OG grays, BWRY and Spectra 6 colors --------------------------------------
+
+from app.screen import PALETTES, PRESETS, Screen
+
+OG, BWRY = PRESETS["og"], PRESETS["bwry"]
+FRAME = Screen(1600, 1200, "spectra6", 5_500_000)
+
+
+def colors_of(png):
+    return {c for _, c in Image.open(io.BytesIO(png)).convert("RGB").getcolors(1 << 24)}
+
+
+def blocks(size):
+    img = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, 99, 99), fill=(255, 0, 0))
+    d.rectangle((100, 0, 199, 99), fill=(255, 255, 0))
+    d.rectangle((200, 0, 299, 99), fill=(0, 0, 255))
+    d.text((20, 200), "21.5 °C", fill="black")
+    return img
+
+
+def test_og_gets_a_2bit_png_with_4_grays():
+    png = encode_for_device(gradient(800, 480), OG)
+    assert (png[24], png[25]) == (2, 3)
+    assert Image.open(io.BytesIO(png)).size == (800, 480)
+    assert colors_of(png) <= set(PALETTES["gray4"])
+
+
+def test_two_grays_give_a_1bit_png():
+    png = encode_for_device(gradient(800, 480), Screen(800, 480, "gray2", 90_000))
+    assert png[24] == 1 and colors_of(png) <= set(PALETTES["gray2"])
+
+
+def test_og_dashboard_fits_its_size_limit():
+    img = Image.new("RGB", (800, 480), "white")
+    d = ImageDraw.Draw(img)
+    for i in range(3):
+        d.rectangle((20 + i * 260, 40, 250 + i * 260, 200), outline="black", width=3)
+        d.text((40 + i * 260, 100), "21.5 °C", fill="black")
+    assert len(encode_for_device(img, OG)) <= 90_000
+
+
+def test_bwry_keeps_red_and_yellow():
+    png = encode_for_device(blocks((800, 480)), BWRY)
+    out = Image.open(io.BytesIO(png)).convert("RGB")
+    assert png[24] == 2 and colors_of(png) <= set(PALETTES["bwry"])
+    assert out.getpixel((50, 50)) == (255, 0, 0)
+    assert out.getpixel((150, 50)) == (255, 255, 0)
+
+
+def test_spectra6_keeps_blue():
+    png = encode_for_device(blocks((1600, 1200)), FRAME)
+    out = Image.open(io.BytesIO(png)).convert("RGB")
+    assert png[24] == 4 and colors_of(png) <= set(PALETTES["spectra6"])
+    assert out.getpixel((250, 50)) == (0, 0, 255)
+
+
+def test_annotate_keeps_colors():
+    from app.imaging import annotate
+    png = annotate(encode_for_device(blocks((800, 480)), BWRY), footer="Battery 9 %", screen=BWRY)
+    out = Image.open(io.BytesIO(png)).convert("RGB")
+    assert out.getpixel((50, 50)) == (255, 0, 0) and out.size == (800, 480)
+
+
+def test_status_and_layout_follow_the_screen():
+    from app.imaging import layout_size, status_png
+    assert Image.open(io.BytesIO(status_png("Waiting", "landscape", OG))).size == (800, 480)
+    assert layout_size("portrait", OG) == (480, 800)

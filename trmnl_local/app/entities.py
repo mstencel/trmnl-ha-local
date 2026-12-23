@@ -5,7 +5,7 @@ from collections.abc import Mapping
 
 # The report headers the entities are built from; the only ones stored with a device
 REPORT_HEADERS = ("Percent-Charged", "Battery-Voltage", "Battery-Charging", "USB-Connected",
-                  "RSSI", "FW-Version")
+                  "RSSI", "FW-Version", "Model", "Width", "Height")
 
 
 def report(headers: Mapping[str, str]) -> dict[str, str]:

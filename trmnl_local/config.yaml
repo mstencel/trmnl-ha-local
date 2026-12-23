@@ -1,5 +1,5 @@
 name: TRMNL Local
-version: "0.8.0"
+version: "0.9.0"
 slug: trmnl_local
 description: Show Home Assistant dashboards on a TRMNL X, fully local
 url: https://github.com/mstencel/trmnl-ha-local
@@ -29,7 +29,12 @@ options:
   theme: ""
   dark_mode: false
   render_seconds: 60
-  zoom: 2.0
+  zoom: 0
+  screen: auto
+  screen_width: 800
+  screen_height: 480
+  palette: gray4
+  max_image_kb: 90
   night_start: "22:00"
   night_end: "06:00"
   night_view: ""
@@ -52,7 +57,12 @@ schema:
   theme: str?
   dark_mode: bool
   render_seconds: int(15,3600)
-  zoom: float(1,4)
+  zoom: float(0,4)
+  screen: list(auto|x|og|bwry|custom)
+  screen_width: int(100,4000)
+  screen_height: int(100,4000)
+  palette: list(gray2|gray4|gray16|bwr|bwry|spectra6)
+  max_image_kb: int(10,6000)
   night_start: str?
   night_end: str?
   night_view: str?

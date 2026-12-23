@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0
+
+- Other screens: the add-on now makes images for the TRMNL OG (800×480, 4 grays), the TRMNL BWRY
+  (black, white, yellow, red) and the TRMNL Frame (Spectra 6 colors). New option `screen`, default
+  `auto`: it uses what your device reports, and re-renders when a device with another screen
+  pairs. Fixed `x`, `og`, `bwry`, or `custom` with `screen_width`, `screen_height`, `palette` and
+  `max_image_kb`.
+- Color screens keep your dashboard's colors: images are dithered to the panel's exact colors.
+- `zoom` is automatic by default (2 on the X, 1 on 800×480 screens); a value you set is kept.
+- The log warns when a fixed `screen` doesn't match what the device reports.
+- Not yet tested on a real OG, BWRY or Frame.
+
 ## 0.8.0
 
 - New option `updated_position`: put the "Updated HH:MM" label in any corner, so it doesn't cover
