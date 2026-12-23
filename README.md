@@ -118,9 +118,9 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 | `orientation` | landscape | How the screen hangs: `landscape`, `portrait`, or `_flipped` if the picture is upside down |
 | `zoom` | auto | Enlarges the dashboard; 0 = automatic (2 on the X, so it is laid out like a 936×702 screen; 1 on 800×480 screens) |
 | `screen` | auto | `auto` = what your device reports (TRMNL X, OG, BWRY, Frame); or `x`, `og`, `bwry`, `custom` |
-| `screen_width` / `screen_height` | 800 / 480 | Custom screens only |
-| `palette` | gray4 | Custom screens only: `gray2`, `gray4`, `gray16`, `bwr`, `bwry`, `spectra6` |
-| `max_image_kb` | 90 | Custom screens only: the largest image the device accepts (90 without PSRAM, 750 with) |
+| `custom_width` / `custom_height` | 800 / 480 | Only with `screen: custom` |
+| `custom_palette` | gray4 | Only with `screen: custom`: `gray2`, `gray4`, `gray16`, `bwr`, `bwry`, `spectra6`. With `auto` the palette comes from the device (16 grays on the X) |
+| `custom_max_kb` | 90 | Only with `screen: custom`: the largest image the device accepts (90 without PSRAM, 750 with) |
 
 ## Device entities
 

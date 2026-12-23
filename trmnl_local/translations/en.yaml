@@ -65,17 +65,17 @@ configuration:
   screen:
     name: Screen
     description: auto = what your device reports (TRMNL X, OG, BWRY, Frame). Or a fixed x, og, bwry, or custom for other panels.
-  screen_width:
+  custom_width:
     name: Custom screen width
-    description: Width in pixels (screen custom only).
-  screen_height:
+    description: Only with screen set to custom. Width in pixels.
+  custom_height:
     name: Custom screen height
-    description: Height in pixels (screen custom only).
-  palette:
+    description: Only with screen set to custom. Height in pixels.
+  custom_palette:
     name: Custom palette
-    description: The panel's colors (screen custom only) — gray2, gray4, gray16, bwr, bwry or spectra6.
-  max_image_kb:
+    description: Only with screen set to custom. The panel's colors — gray2, gray4, gray16, bwr, bwry or spectra6. With auto, the palette comes from your device (16 grays on the TRMNL X).
+  custom_max_kb:
     name: Custom image size limit (KB)
-    description: The largest image the device accepts (screen custom only); 90 for boards without PSRAM, 750 with.
+    description: Only with screen set to custom. The largest image the device accepts; 90 for boards without PSRAM, 750 with.
 network:
   8099/tcp: TRMNL device API (enter http://<HA address>:8099 as the device's server)

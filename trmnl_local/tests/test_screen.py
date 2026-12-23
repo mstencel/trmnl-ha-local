@@ -48,7 +48,8 @@ def test_auto_uses_the_most_recently_seen_device():
 
 def test_fixed_and_custom_screens():
     assert resolve_screen(settings(screen="og"), [device("x", 1872, 1404, 1.0)]) == PRESETS["og"]
-    custom = settings(screen="custom", screen_width=640, screen_height=384, palette="bwr", max_image_kb=48)
+    custom = settings(screen="custom", custom_width=640, custom_height=384, custom_palette="bwr",
+                      custom_max_kb=48)
     assert resolve_screen(custom, []) == Screen(640, 384, "bwr", 48_000)
 
 

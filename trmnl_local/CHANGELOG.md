@@ -1,12 +1,17 @@
 # Changelog
 
+## 0.9.1
+
+- The options for custom screens are now named `custom_width`, `custom_height`, `custom_palette`
+  and `custom_max_kb`, to make clear they apply only with `screen: custom`. With `screen: auto`
+  your device decides (16 grays on the TRMNL X). If you had set the old ones, set them again.
+
 ## 0.9.0
 
 - Other screens: the add-on now makes images for the TRMNL OG (800×480, 4 grays), the TRMNL BWRY
   (black, white, yellow, red) and the TRMNL Frame (Spectra 6 colors). New option `screen`, default
   `auto`: it uses what your device reports, and re-renders when a device with another screen
-  pairs. Fixed `x`, `og`, `bwry`, or `custom` with `screen_width`, `screen_height`, `palette` and
-  `max_image_kb`.
+  pairs. Fixed `x`, `og`, `bwry`, or `custom` with its own size, palette and size limit.
 - Color screens keep your dashboard's colors: images are dithered to the panel's exact colors.
 - `zoom` is automatic by default (2 on the X, 1 on 800×480 screens); a value you set is kept.
 - The log warns when a fixed `screen` doesn't match what the device reports.

@@ -34,10 +34,10 @@ class Settings:
     refresh_entity: str = ""  # an entity whose number (> 0) sets the daytime refresh in minutes
     orientation: str = "landscape"  # landscape, portrait, landscape_flipped, portrait_flipped
     screen: str = "auto"  # auto (what the device reports), x, og, bwry, custom
-    screen_width: int = 800  # custom only
-    screen_height: int = 480
-    palette: str = "gray4"  # custom only: gray2, gray4, gray16, bwr, bwry, spectra6
-    max_image_kb: int = 90  # custom only
+    custom_width: int = 800  # the custom_* options apply only with screen: custom
+    custom_height: int = 480
+    custom_palette: str = "gray4"  # gray2, gray4, gray16, bwr, bwry, spectra6
+    custom_max_kb: int = 90
     zoom: float = 0.0  # CSS px -> panel px; 0 = automatic (2 on the X, 1 on 800x480 screens)
 
 
@@ -57,8 +57,8 @@ def load_settings(path: str = "/data/options.json") -> Settings:
         values.pop("orientation", None)
     if values.get("screen") not in SCREENS:
         values.pop("screen", None)
-    if values.get("palette") not in PALETTE_NAMES:
-        values.pop("palette", None)
+    if values.get("custom_palette") not in PALETTE_NAMES:
+        values.pop("custom_palette", None)
     if values.get("updated_position") not in CORNERS:
         values.pop("updated_position", None)
     if "dashboard" in values:

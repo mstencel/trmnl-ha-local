@@ -65,8 +65,8 @@ def resolve_screen(settings, devices: Iterable) -> Screen:
     if settings.screen in PRESETS:
         return PRESETS[settings.screen]
     if settings.screen == "custom":
-        return Screen(settings.screen_width, settings.screen_height, settings.palette,
-                      settings.max_image_kb * 1000)
+        return Screen(settings.custom_width, settings.custom_height, settings.custom_palette,
+                      settings.custom_max_kb * 1000)
     # auto: the most recently seen device that reported its screen
     for device in sorted(devices, key=lambda d: d.last_request, reverse=True):
         screen = screen_from_report(device.headers)

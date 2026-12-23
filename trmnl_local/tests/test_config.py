@@ -23,7 +23,8 @@ def test_missing_optional_fields_use_defaults(tmp_path):
     s = load_settings(str(p))
     assert (s.views, s.refresh_minutes, s.rotate_minutes, s.pairing_mode, s.render_seconds) == ([], 5, 0, True, 60)
     assert (s.theme, s.dark_mode, s.zoom) == ("", False, 0.0)
-    assert (s.screen, s.palette) == ("auto", "gray4")
+    assert (s.screen, s.custom_width, s.custom_height, s.custom_palette, s.custom_max_kb) == (
+        "auto", 800, 480, "gray4", 90)
     assert (s.night_start, s.night_end, s.night_view) == ("22:00", "06:00", "")
     assert (s.refresh_minutes_charging, s.low_battery_percent, s.show_updated) == (0, 15, False)
     assert (s.settle_seconds, s.view_entity, s.refresh_entity) == (1.5, "", "")
@@ -63,3 +64,10 @@ def test_updated_position_default_and_unknown(tmp_path):
     assert load_settings(str(p)).updated_position == "bottom_right"
     p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "updated_position": "top_left"}))
     assert load_settings(str(p)).updated_position == "top_left"
+
+
+
+def test_unknown_custom_palette_falls_back(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({"access_token": "t", "dashboard": "d", "custom_palette": "rainbow"}))
+    assert load_settings(str(p)).custom_palette == "gray4"
