@@ -25,7 +25,7 @@ your dashboard's views and serves them to the device on your network. Nothing le
 |---|---|---|
 | `access_token` | — | Long-lived token the add-on's browser uses to open your dashboard |
 | `dashboard` | — | Dashboard URL path |
-| `views` | all | View paths to show, in order; empty = every view of the dashboard |
+| `views` | all | View paths shown during the day, in order; empty = every view of the dashboard |
 | `refresh_minutes` | 5 | How often the device wakes up |
 | `rotate_minutes` | 0 | 0 = stay on a view until you tap; otherwise move to the next view after this many minutes |
 | `pairing_mode` | on | Allow one device to pair; turns off after pairing |
@@ -34,7 +34,7 @@ your dashboard's views and serves them to the device on your network. Nothing le
 | `render_seconds` | 60 | How often the add-on re-screenshots each view |
 | `night_start` | 22:00 | Start of the night (HH:MM, your HA time zone); empty = no night mode |
 | `night_end` | 06:00 | End of the night |
-| `night_view` | — | A view shown only at night (e.g. today's totals, tomorrow's forecast); empty = keep the current view |
+| `night_view` | — | The view shown at night, e.g. today's totals and tomorrow's forecast (it can also be one of the day views); empty = keep the current view |
 | `refresh_minutes_charging` | 0 | How often the device wakes while on USB power; 0 = same as `refresh_minutes` |
 | `low_battery_percent` | 15 | Below this charge the screen shows "Battery 12 % — please charge"; 0 = never |
 | `show_updated` | off | Show "Updated HH:MM" in the bottom-right corner. The screen then redraws on every wake, which costs some battery |

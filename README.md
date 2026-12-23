@@ -100,13 +100,13 @@ it changed, and goes back to sleep. Screenshots are taken in the background, so 
 |---|---|---|
 | `access_token` | | Long-lived token the add-on's browser uses to open your dashboard |
 | `dashboard` | | Dashboard URL path; a pasted full address works too |
-| `views` | all | Views to show, in order; empty = every view of the dashboard |
+| `views` | all | Views shown during the day, in order; empty = every view of the dashboard |
 | `refresh_minutes` | 5 | How often the device wakes up |
 | `refresh_minutes_charging` | 0 | How often it wakes on USB power; 0 = same as `refresh_minutes` |
 | `rotate_minutes` | 0 | Move to the next view after N minutes; 0 = only on taps |
 | `pairing_mode` | on | Lets one device pair; turns itself off after |
 | `night_start` / `night_end` | 22:00 / 06:00 | Night window (your HA time zone); empty = off |
-| `night_view` | | A view shown only at night; empty = keep the current view |
+| `night_view` | | The view shown at night (it can also be one of the day views); empty = keep the current view |
 | `low_battery_percent` | 15 | Show a "please charge" strip at or below this; 0 = never |
 | `show_updated` | off | "Updated HH:MM" in a corner (redraws every wake, uses more battery) |
 | `updated_position` | bottom_right | Corner for the "Updated" label: `bottom_right`, `bottom_left`, `top_right`, `top_left` |

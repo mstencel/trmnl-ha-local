@@ -289,3 +289,10 @@ Approved by the owner (all six of the reviewed suggestions):
 - `zoom` 0 = automatic: 2 when the long side ≥ 1500 px, else 1.
 - With several paired devices of different screens, all get the most recent device's screen;
   per-device rendering is out of scope.
+
+## Addendum (2026-12-23): release 0.10.0
+
+Owner's model, replacing the 0.2.0 rule that took `night_view` out of the day views: `views` are
+what is shown during the day (empty = all dashboard views), `night_view` is the one view shown at
+night, and the same view may be both. To keep the night view for nights only, list `views`
+without it.

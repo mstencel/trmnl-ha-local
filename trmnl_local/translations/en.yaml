@@ -7,7 +7,7 @@ configuration:
     description: The dashboard's URL path, e.g. dashboard-energy (the part after the host). Use lovelace for the default dashboard.
   views:
     name: Views
-    description: Which views (tabs) to show, in order. Empty = all views of the dashboard.
+    description: Which views (tabs) to show during the day, in order. Empty = all views of the dashboard.
   refresh_minutes:
     name: Refresh interval (minutes)
     description: How often the device wakes up to update its screen.
@@ -28,7 +28,7 @@ configuration:
     description: The time (HH:MM) the device wakes up again.
   night_view:
     name: Night view
-    description: A view shown only at night, e.g. today's totals and tomorrow's forecast. Empty = keep the current view.
+    description: The view shown at night, e.g. today's totals and tomorrow's forecast. It can also be one of the day views. Empty = keep the current view.
   low_battery_percent:
     name: Low battery warning (%)
     description: Below this charge the screen asks to be charged. 0 = never.

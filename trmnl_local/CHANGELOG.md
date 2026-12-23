@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- `views` are the views shown during the day, exactly as listed (or all views of the dashboard),
+  and `night_view` is the view shown at night. The night view is no longer left out of the day
+  views: if it is one of them, you can flip to it by day too. To keep it for nights only, list
+  `views` without it.
+
 ## 0.9.1
 
 - The options for custom screens are now named `custom_width`, `custom_height`, `custom_palette`

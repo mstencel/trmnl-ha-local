@@ -261,7 +261,7 @@ async def test_night_tap_shows_day_view_with_footer(night_env):
     assert png.crop((0, 1404 - 60, 1872, 1404)).getextrema()[0] == 0
     e.now[0] += 5                                            # a second tap while awake moves on
     body, png = await e.show(**{"Update-Source": "button"})
-    assert png.getpixel((10, 10)) == 170
+    assert png.getpixel((10, 10)) == 0                       # the next listed view: night
 
 
 async def test_night_without_night_view_keeps_current_view(night_env):
@@ -270,15 +270,15 @@ async def test_night_without_night_view_keeps_current_view(night_env):
     assert png.getpixel((10, 10)) == 255 and body["refresh_rate"] == 7 * 3600
 
 
-async def test_night_view_not_in_day_rotation(night_env):
-    e = await night_env(hour=12)
+async def test_day_views_include_the_night_view(night_env):
+    e = await night_env(hour=12)                             # views: home, night, energy
     seen = []
     for _ in range(3):
         e.now[0] += 10
         body, png = await e.show(**{"Update-Source": "button"})
         seen.append(png.getpixel((10, 10)))
         assert body["refresh_rate"] == 300
-    assert seen == [170, 255, 170]                           # energy, home, energy — never night
+    assert seen == [0, 170, 255]                             # night, energy, home: views as listed
 
 
 async def test_night_refresh_rate_at_least_a_minute(night_env):
@@ -440,7 +440,7 @@ async def test_taps_fire_events(night_env):
     await e.show(**{"Update-Source": "timer"})
     await settle()
     assert e.ha.events == [
-        ("trmnl_tap", {"device": friendly, "direction": "next", "view": "energy"}),
+        ("trmnl_tap", {"device": friendly, "direction": "next", "view": "night"}),
         ("trmnl_tap", {"device": friendly, "direction": "previous", "view": "home"}),
     ]
 
@@ -522,7 +522,7 @@ async def test_tap_detection_uses_the_interval_the_device_was_given(night_env):
     e.ha.entity_states["input_number.r"] = "2"               # an automation speeds it up
     e.now[0] += 5 * 60                                       # a tap 5 min later, within the 15 given
     body, png = await e.show(**{"Update-Source": "button"})
-    assert png.getpixel((10, 10)) == 170                     # moved on to energy
+    assert png.getpixel((10, 10)) == 0                       # moved on to the next view, night
 
 
 async def test_absurd_refresh_helper_values_are_clamped(night_env):

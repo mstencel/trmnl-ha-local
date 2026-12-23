@@ -141,7 +141,7 @@ def create_app(settings: Settings, store: DeviceStore, cache: ViewCache, ha,
         now = clock()
         special_function = request.headers.get("special_function")
         update_source = request.headers.get("Update-Source")
-        names = [v for v in views() if v != settings.night_view]  # the night view is for nights only
+        names = views()  # the day views; the night view may be one of them
         local_now = local_time(now)
         night_end = night_until(local_now, settings.night_start, settings.night_end)
         tapped = special_function == "rewind" or update_source in TAP_SOURCES
